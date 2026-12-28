@@ -39,6 +39,7 @@ ap.add_argument("--check", action="store_true", help="transcribe new audio with 
 ap.add_argument("--shard", default="0/1", help="k/n: generate only every n-th line starting at k")
 ap.add_argument("--dry-run", action="store_true", help="only check the pinyin")
 ap.add_argument("--bundle", action="store_true", help="pack generated mp3s into bundles and write the index")
+ap.add_argument("--keep", action="store_true", help="with --bundle: keep the bundles and index entries already in --out/--index that this run does not rebuild")
 ap.add_argument("--redo", default="", help="file with Chinese sentences (one per line) to regenerate")
 a = ap.parse_args()
 K = os.path.join(a.models, "kokoro-multi-lang-v1_1")
@@ -211,7 +212,12 @@ if a.bundle:
     groups = collections.OrderedDict()
     for ln in lines:
         groups.setdefault(ln.get("bundle") or "misc", []).append(ln["zh"])
-    index, missing = {}, []
+    index, missing, kept = {}, [], set()
+    if a.keep and os.path.exists(a.index):
+        old = re.search(r"window\.AUDIO = (\{.*?\});", open(a.index, encoding="utf8").read(), re.S)
+        for zh, v in (json.loads(old.group(1)) if old else {}).items():
+            if v[0] not in groups and os.path.exists(os.path.join(a.out, v[0] + ".mp3")):
+                index[zh] = v; kept.add(v[0])
     for name, zhs in groups.items():
         data, off = bytearray(), 0
         for zh in zhs:
@@ -223,16 +229,16 @@ if a.bundle:
             data += b
         open(os.path.join(a.out, name + ".mp3"), "wb").write(data)
     for f in os.listdir(a.out):
-        if f.endswith(".mp3") and f[:-4] not in groups:
+        if f.endswith(".mp3") and f[:-4] not in groups and f[:-4] not in kept:
             os.remove(os.path.join(a.out, f))
     with open(a.index, "w", encoding="utf8") as w:
         w.write("/* 録音済み音声。文 → [audio/のファイル名, 開始バイト, 長さ]。tools/make_audio.py --bundle が自動生成します。 */\nwindow.AUDIO = ")
         json.dump(index, w, ensure_ascii=False, separators=(",", ":"))
         w.write(";\n")
         # content version per bundle: the offline copy (service worker) must never pair a new index with an old file
-        ver = {n: hashlib.sha1(open(os.path.join(a.out, n + ".mp3"), "rb").read()).hexdigest()[:8] for n in groups}
+        ver = {n: hashlib.sha1(open(os.path.join(a.out, n + ".mp3"), "rb").read()).hexdigest()[:8] for n in list(groups) + sorted(kept)}
         w.write("window.AUDIO_VER = "); json.dump(ver, w, separators=(",", ":")); w.write(";\n")
-    sizes = sum(os.path.getsize(os.path.join(a.out, n + ".mp3")) for n in groups)
+    sizes = sum(os.path.getsize(os.path.join(a.out, n + ".mp3")) for n in list(groups) + sorted(kept))
     print(f"{len(groups)} ファイル / {len(index)} 文 / {sizes / 1e6:.1f} MB")
     if missing:
         print(f"音声がない文 {len(missing)} 件（先に生成してください）:", *missing[:10], sep="\n  ")

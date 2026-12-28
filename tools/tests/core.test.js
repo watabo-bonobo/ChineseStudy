@@ -30,8 +30,10 @@ assert.equal(C.dayOf(late), C.dayOf(t0));
 // 会話で使えた → 1回分の正解、段階は「使えた」
 R.used(k, t0 + 18 * D); assert.equal(R.get(k).st, 3); assert.equal(R.get(k).b, 3);
 R.grade(k, 2, "say", t0 + 30 * D); R.grade(k, 2, "say", t0 + 70 * D); assert.equal(R.get(k).b, 5); assert.equal(R.get(k).due, C.NEVER);
-// 知っている語は列に入らない
-R.known(items[1].key, t0); assert.ok(!C.plan(R, items, { now: t0 + D }).fresh.includes(items[1].key));
+// 知っている語は列に入らず、35日後に1回だけ確認
+R.known("w:" + W[302].w, t0); assert.ok(!C.plan(R, items, { now: t0 + D }).fresh.includes("w:" + W[302].w));
+assert.ok(!C.plan(R, items, { now: t0 + 20 * D, minutes: 999 }).review.find((x) => x.key === "w:" + W[302].w));
+assert.ok(C.plan(R, items, { now: t0 + 36 * D, minutes: 999 }).review.find((x) => x.key === "w:" + W[302].w));
 // 復習が多い日は新しい語句を減らし、復習は飛ばさない
 items.slice(10, 40).forEach((it) => { R.meet(it.key, t0); R.grade(it.key, 2, "hear", t0); });
 p = C.plan(R, items, { now: t0 + 2 * D });
@@ -57,8 +59,9 @@ R.setOff(items[10].key, true); assert.ok(!C.plan(R, items, { now: t0 + 2 * D }).
   assert.equal(C.nextLabel(C.NEVER, night), "もう出ません"); }
 // 保存して読み直しても「もう出さない」「知っている」語は戻らない
 const R2 = C.Records(st);
-const p2 = C.plan(R2, items, { now: t0 + 400 * D });
-assert.ok(!p2.review.find((x) => x.key === k || x.key === items[1].key), "done/known stay out after reload");
+const p2 = C.plan(R2, items, { now: t0 + 400 * D, minutes: 999 });
+assert.ok(!p2.review.find((x) => x.key === k), "done words stay out after reload");
+assert.ok(!C.plan(R2, items, { now: t0 + 20 * D, minutes: 999 }).review.find((x) => x.key === "w:" + W[302].w), "known stays out after reload");
 // 「明日」の語は、翌日の同じ時刻には必ず出る（500語）
 const mem3 = {}; const st3 = { get: (q, d) => q in mem3 ? JSON.parse(mem3[q]) : d, set: (q, v) => mem3[q] = JSON.stringify(v) };
 const R3 = C.Records(st3); const its = items.slice(0, 500);

@@ -87,11 +87,11 @@
       grade(k, 2, "say", t);
       r.st = 3; save(); return r;
     }
-    // はじめの実力確認で「知っている」とした語句は、学習の列に入れない
+    // はじめの実力確認で「知っている」とした語句は、学習の列に入れず、35日後の確認だけに回す
     function known(k, t) {
       t = t || now();
       const r = rec[k] || meet(k, t);
-      r.b = PARAMS.doneBox; r.st = Math.max(r.st || 0, 2); r.due = NEVER; r.known = 1;
+      r.b = PARAMS.doneBox - 1; r.st = Math.max(r.st || 0, 1); r.due = dayStart(t, PARAMS.gaps[PARAMS.doneBox - 1] / DAY); r.known = 1; r.n = r.n || 1; r.ok = t;
       save(); return r;
     }
     function setOff(k, off) {
@@ -168,7 +168,7 @@
     const seen = new Set(Object.keys(rec));
     const due = items.filter((it) => {
       const r = rec[it.key];
-      return r && !r.off && !r.known && (r.b || 0) < opt.doneBox && r.n > 0 && r.due != null && r.due <= t && !(r.ok && dayOf(r.ok) === today && r.g === 2);
+      return r && !r.off && (r.b || 0) < opt.doneBox && r.n > 0 && r.due != null && r.due <= t && !(r.ok && dayOf(r.ok) === today && r.g === 2);
     }).sort((a, b) => ((rec[a.key].g === 0) ? -1 : 0) - ((rec[b.key].g === 0) ? -1 : 0) || rec[a.key].due - rec[b.key].due);
     const budget = opt.minutes * 60;
     const maxReview = Math.floor(budget / opt.secPerReview);

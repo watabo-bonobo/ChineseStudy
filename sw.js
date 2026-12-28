@@ -1,8 +1,8 @@
 /* 熊猫: offline copy for the login-free web version (not used inside Claude).
    App files: network first (so updates arrive), the saved copy when the network is slow or down.
    Audio: saved on first play; each file carries a content version (?v=…), so an old copy is never mixed with a new index. */
-const SHELL = "xm-shell-v1", AUDIO_CACHE = "xm-audio-v1";
-const FILES = ["./", "index.html", "css/style.css", "js/scenes.js", "js/words.js", "js/audio-index.js", "js/app.js",
+const SHELL = "xm-shell-v2", AUDIO_CACHE = "xm-audio-v1";
+const FILES = ["./", "index.html", "css/style.css", "js/lexicon.js", "js/practice-data.js", "js/practice-core.js", "js/core.js", "js/audio-index.js", "js/app.js",
   "manifest.webmanifest", "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png"];
 
 self.addEventListener("install", (e) => {
