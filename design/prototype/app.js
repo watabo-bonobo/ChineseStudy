@@ -64,8 +64,8 @@ function toast(t) { $('#toast')?.remove(); phone.insertAdjacentHTML('beforeend',
 
 const TONE = ['M26 15h.01', 'M7 6h38', 'M8 24L44 5', 'M6 13Q22 34 28 25 36 12 46 10', 'M8 5L44 25', 'M7 17Q18 26 42 26']; // 5 は後ろに別の声調が続く3声（低いまま）
 /* ---------- 見本データ ---------- */
-// 1回の流れは学習設計どおり: 思い出す → 新しいことば（音が先）→ つなぐ → 聞く・言う
-const PARTS = [['思い出す', 1], ['新しいことば', 3], ['つなぐ', 2], ['聞く・言う', 2]];
+// 1回の流れは学習設計どおり: 思い出す → 新しいことば（音が先）→ 自分で選ぶ → つなぐ → 言う
+const PARTS = [['思い出す', 1], ['新しいことば', 3], ['選んで', 1], ['つなぐ', 2], ['言う', 1]];
 const N = PARTS.reduce((a, p) => a + p[1], 0);
 const S = { step: 0, fresh: 0, turns: 4 };
 // 声調は実際に読む音（3声の連続は 2声+3声）
@@ -111,45 +111,12 @@ const goNext = (n) => `<button class="key" data-next="${n}">${n === N ? 'おわ�
 const tray = (kind, h, p, foot) => { const t = $('#tray'); t.innerHTML = `<div class="tray ${kind}" role="status">${h ? `<h3>${h}</h3>` : ''}${p ? `<p>${p}</p>` : ''}${foot || ''}</div>`; requestAnimationFrame(() => { view.scrollTo({ top: view.scrollHeight }); }); };
 
 const Q = {};
-Q[4] = { html: () => prac(4, `<h1 class="ask">上海での暮らしの話です。<br>朱色のことばは、どんな意味？</h1>
-  <div class="joint joined"><div class="half"><div class="z" lang="zh-CN">我现在住在上海，</div><div class="py">Wǒ xiànzài zhù zài Shànghǎi,</div><div class="j">今、上海に住んでいます</div></div>
-  <div class="sock"><span class="pin" lang="zh-CN">不过</span></div>
-  <div class="half"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><div><div class="z" lang="zh-CN">还不太熟悉。</div><div class="py">hái bú tài shúxī.</div><div class="j">まだあまり詳しくないです</div></div>${sayBtn('我现在住在上海，不过还不太熟悉。')}</div></div></div>
-  <div class="opts" style="margin-top:22px">${[['so', 'だから'], ['but', 'でも'], ['add', 'しかも']].map(([f, t]) => `<button class="opt" data-pick="${f}">${I[f]}${t}</button>`).join('')}</div>`),
-  pick(v, el) { settle(el, '[data-pick=but]', v === 'but');
-    tray(v === 'but' ? 'good' : 'soft', v === 'but' ? '不过は「でも」' : `「${el.textContent}」ではなく「でも」`, '住んでいる。でも、詳しくない。前と逆のことが続くときの留め具です。', goNext(4)); } };
-
 const SHOP = `<svg class="shop" viewBox="0 0 390 132" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><rect width="390" height="132" fill="var(--field)"/><path d="M0 132v-22q90-26 200-8t190-12v42z" fill="var(--field-2)"/>
   <rect x="96" y="30" width="198" height="102" fill="#1f6a38"/><rect x="108" y="54" width="174" height="50" fill="#14201a"/><g transform="translate(166 47) scale(.92)">${FACE}</g>
   <rect x="100" y="100" width="190" height="32" fill="#4c9440"/><rect x="92" y="96" width="206" height="8" rx="3" fill="#fff"/>
   ${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `<path d="M${88 + i * 26.75} 26h26.75v20a13.4 13.4 0 01-26.75 0z" fill="${i % 2 ? '#fff' : '#4c9440'}"/>`).join('')}<rect x="84" y="18" width="222" height="10" rx="3" fill="#14201a"/>
   ${[[62, 30], [328, 22]].map(([x, y]) => `<path d="M${x} 0v${y}" stroke="#14201a" stroke-width="2"/><rect x="${x - 15}" y="${y}" width="30" height="30" rx="13" fill="#f3b52f"/><path d="M${x} ${y}h2a13 13 0 0113 13v4a13 13 0 01-13 13h-2z" fill="#dc9612"/><path d="M${x - 7} ${y}h14M${x - 7} ${y + 30}h14" stroke="#14201a" stroke-width="3"/>`).join('')}
   <g fill="#fff"><path d="M124 88h22q-2 9-11 9t-11-9zM244 88h22q-2 9-11 9t-11-9z"/></g></svg>`;
-const HON = [['很好吃', 'hěn hǎochī', 'おいしい'], ['太贵了', 'tài guì le', '高すぎる']];
-Q[5] = { o: 0, html() { this.o = 0; return prac(5, `${SHOP}<h1 class="ask">友達のひとこと。<br>この店に、また行きたそう？</h1><div id="hon">${this.pair()}</div>
-  <div class="opts" style="margin-top:22px;grid-template-columns:1fr 1fr"><button class="opt" style="justify-content:center" data-pick="go">行きたい</button><button class="opt" style="justify-content:center" data-pick="no">やめておきたい</button></div>`); },
-  pair() { const a = HON[this.o], b = HON[1 - this.o]; return `<div class="joint joined"><div class="half"><div class="z" lang="zh-CN">这家店${a[0]}，</div><div class="py">Zhè jiā diàn ${a[1]},</div></div><div class="sock"><span class="pin" lang="zh-CN">不过</span></div><div class="half"><div class="z" lang="zh-CN">${b[0]}。</div><div class="py">${b[1]}.</div></div></div>`; },
-  pick(v, el) { settle(el, '[data-pick=no]', v === 'no'); this.told = v === 'no'; this.show(); },
-  show() { const no = this.o === 0;
-    tray(this.told || !no ? 'good' : 'soft', no ? '本音は「やめておきたい」' : '今度は「行きたい」', no ? 'おいしい、でも高すぎる。「不过」の後ろに来たほうが本音です。' : '高すぎる、でもおいしい。同じ2つのことでも、順番で気持ちが逆になります。',
-      `<div style="display:grid;gap:10px"><button class="key line" data-act="swap">${I.swap}${no ? '前と後ろを入れかえる' : 'もとに戻す'}</button>${goNext(5)}</div>`); } };
-
-const LINK = { '不过': ['おいしいものが好き。でも、よくあちこちお店を探しています。', '「でも」の後ろには、逆のことが来るはずです。ほかの留め具も試せます。'], '还是': ['おいしいものが好き？　それとも、よくあちこちお店を探している？', '「还是」は2つから選んでもらう質問になります。ほかの留め具も試せます。'], '所以': ['おいしいものが好きなので、よくあちこちお店を探しています。', '好きだから、探す。理由と結果がつながりました。'] };
-Q[6] = { html: () => prac(6, `<h1 class="ask">2つの文を留めると、意味はどうなる？</h1>
-  <div class="joint" id="j"><div class="half"><div class="z" lang="zh-CN">我喜欢吃好吃的，</div><div class="py">Wǒ xǐhuan chī hǎochī de,</div><div class="j">おいしいものが好き</div></div>
-  <div class="sock" id="sock"><span class="hole"></span></div>
-  <div class="half"><div class="z" lang="zh-CN">经常到处找饭店。</div><div class="py">jīngcháng dàochù zhǎo fàndiàn.</div><div class="j">よくあちこちお店を探しています</div></div></div>
-  <p class="mean" id="mean" aria-live="polite"></p>
-  <div class="pieces">${[['不过', 'búguò'], ['还是', 'háishi'], ['所以', 'suǒyǐ']].map(([w, p]) => `<button class="piece" data-pick="${w}"><b lang="zh-CN">${w}</b><span>${p}</span></button>`).join('')}</div>`),
-  pick(v, el) { document.querySelectorAll('.piece').forEach((b) => b.classList.toggle('used', b === el));
-    const j = $('#j'); j.classList.remove('joined'); $('#sock').innerHTML = `<span class="pin" lang="zh-CN">${v}</span>`; void j.offsetWidth; j.classList.add('joined');
-    $('#mean').textContent = LINK[v][0]; const ok = v === '所以';
-    if (ok) { say('我喜欢吃好吃的，所以经常到处找饭店。'); document.querySelectorAll('.piece').forEach((b) => { b.disabled = true; }); }
-    if (ok) this.done(false); else tray('soft', '', LINK[v][1]); },
-  done(off) { const j = $('#j'); $('#sock').hidden = off; j.classList.toggle('bare', off); $('.pieces').hidden = true;
-    $('#mean').textContent = off ? 'おいしいものが好きで、よくあちこちお店を探しています。' : LINK['所以'][0];
-    tray('good', off ? '外しても通じます' : 'ぴったり留まりました', off ? '流れでわかるとき、話し言葉では省くこともよくあります。' : LINK['所以'][1], `<div style="display:grid;gap:10px"><button class="key line" data-act="${off ? 'pinon' : 'pinoff'}">${off ? 'もう一度留める' : '「所以」を外してみる'}</button>${goNext(6)}</div>`); } };
-
 const L2 = '习惯了吗？觉得上海怎么样？';
 const line = (p, t, w = 52) => `<svg class="tl" viewBox="0 0 ${w} 30" aria-hidden="true"><path d="${TONE[t]}"/></svg>`;
 Q[2] = { html: () => prac(2, `<div class="ear"><button class="big say" data-say="习惯" aria-label="ことばを聞く">${I.play}</button><div class="chips"><button class="text" data-say="习惯" data-slow>ゆっくり</button><button class="text" data-say="${L2}">文の中で聞く</button></div></div>
@@ -164,23 +131,90 @@ Q[3] = { html: () => prac(3, `<div class="ear"><button class="big say" data-say=
     $('#cmp').innerHTML = `<div class="cmp">${[['不过', 'búguò', '2声'], ['可是', 'kěshì', '3声']].map(([w, p, t]) => `<div>${sayBtn(w)}<span><b lang="zh-CN">${w}</b><span class="py">${p}</span><small>1文字目が${t}</small></span></div>`).join('')}</div>`;
     tray(v === 'b' ? 'good' : 'soft', v === 'b' ? '聞き分けられました' : '出だしが低いほう、3声でした', 'どちらも「でも」。続けて押すと、出だしの高さの違いがわかります。', goNext(3)); } };
 
-const L4 = '最近常听周杰伦，不过他的歌太难唱了。';
-Q[7] = { html: () => prac(7, `<div class="ear"><button class="big say" data-say="${L4}" aria-label="聞く">${I.play}</button><div class="chips"><button class="text" data-say="${L4}" data-slow>ゆっくり聞く</button></div></div>
-  <h1 class="ask">周杰伦（ジェイ・チョウ）の歌を、<br>友達はどうしている？</h1><div id="rev" class="reveal" hidden></div>
-  <div class="opts">${[['a', 'よく聴くが、歌うのは難しい'], ['b', 'よく聴くし、よく歌う'], ['c', '難しいので、あまり聴かない']].map(([v, t]) => `<button class="opt" data-pick="${v}">${t}</button>`).join('')}</div>`),
-  pick(v, el) { settle(el, '[data-pick=a]', v === 'a'); const r = $('#rev'); r.hidden = false;
-    r.innerHTML = `<div class="z" lang="zh-CN">${mark(L4, '不过')}</div><div class="py">Zuìjìn cháng tīng Zhōu Jiélún, búguò tā de gē tài nán chàng le.</div>`;
-    tray(v === 'a' ? 'good' : 'soft', v === 'a' ? '聞き取れました' : 'よく聴くが、歌うのは難しい', '「不过」が聞こえたら、話の向きが変わる合図です。', goNext(7)); } };
+/* 続きはどっち: 先に続きを予想し、そのあとつなぎ言葉を差し替えて続きの変わり方を見る */
+const NEXT = {
+  '不过': { py: 'búguò', ja: 'でも', zh: '味道特别好。', p: 'wèidào tèbié hǎo.', all: 'この店はちょっと高い。でも、味はすごくいい。', head: '向きが変わる', why: '「不过」のあとは、話の向きが変わります。' },
+  '所以': { py: 'suǒyǐ', ja: 'だから', zh: '我们很少来。', p: 'wǒmen hěn shǎo lái.', all: 'この店はちょっと高い。だから、あまり来ない。', head: '結果が来る', why: '「所以」のあとには、その結果が来ます。' },
+  '而且': { py: 'érqiě', ja: 'しかも', zh: '服务也不好。', p: 'fúwù yě bù hǎo.', all: 'この店はちょっと高い。しかも、サービスもよくない。', head: '重ねる', why: '「而且」は、同じ向きのことを重ねます。' }
+};
+Q[4] = { html() { return prac(4, `<h1 class="ask" id="aq">ここまで聞こえました。<br>続きはどっち？</h1>
+  <div class="joint joined" id="j"><div class="half"><div class="z" lang="zh-CN">这家店有点儿贵，</div><div class="py">Zhè jiā diàn yǒudiǎnr guì,</div><div class="j">この店はちょっと高い</div></div>
+  <div class="sock" id="sock">${this.pin('不过')}</div><div class="half wait" id="tail"><span>……</span></div></div>
+  <div class="opts" id="os" style="margin-top:18px">${['所以', '不过', '而且'].map((w) => `<button class="opt two-l" data-pick="${w}"><span class="z" lang="zh-CN">${NEXT[w].zh}</span><span class="py">${NEXT[w].p}</span></button>`).join('')}</div>`); },
+  pin: (w) => `<span class="pin" lang="zh-CN">${w}</span><span class="pj">${NEXT[w].ja}</span>`,
+  pick(v) { if (!$('#os')) return this.set(v); const ok = v === '不过'; $('#aq').innerHTML = 'つなぎ言葉を替えると、<br>続きも変わります'; 
+    $('#os').outerHTML = `<p class="mean" id="mean" aria-live="polite"></p><div class="pieces" style="margin-top:8px">${Object.keys(NEXT).map((w) => `<button class="piece" data-pick="${w}"><b lang="zh-CN">${w}</b><span>${NEXT[w].py}</span></button>`).join('')}</div>`; this.set('不过', ok ? 'そのとおり' : `「${NEXT[v].zh}」は「${v}」の続きです`, ok); },
+  set(w, head, ok = true) { const j = $('#j'), n = NEXT[w]; j.classList.remove('joined'); void j.offsetWidth; j.classList.add('joined'); $('#sock').innerHTML = this.pin(w);
+    const t = $('#tail'); t.className = 'half in'; t.innerHTML = `<div class="z" lang="zh-CN">${n.zh}</div><div class="py">${n.p}</div>`; $('#mean').textContent = n.all;
+    document.querySelectorAll('.piece').forEach((b) => b.setAttribute('aria-pressed', b.dataset.pick === w));
+    tray(ok ? 'good' : 'soft', head || n.head, n.why, goNext(4)); } };
 
-const GROW = [{ add: '跟同事', ja: '同僚と', full: '同僚と食事に行きます。', ok: [1] }, { add: '下班以后', ja: '仕事のあとで', full: '仕事のあとで、同僚と食事に行きます。', ok: [0, 1] }];
-Q[1] = { html() { this.g = 0; this.t = ['我', '去', '吃饭']; this.lastIn = -1; return prac(1, `<div class="why"><span><b lang="zh-CN">以后</b>は4日前に迷いました</span><button data-act="mute">もう出さない</button></div><div id="gw">${this.inner()}</div>`); },
+/* 途中で次の練習を自分で選ぶ。選ばなかったほうは別の日に回す */
+const skin = '#f2c9a1';
+const who = (k, cls = 'who') => `<svg class="${cls}" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="32" fill="var(--field)"/><clipPath id="c${k}${cls}"><circle cx="32" cy="32" r="32"/></clipPath><g clip-path="url(#c${k}${cls})">${{
+  wang: `<path d="M12 66V30a20 20 0 0140 0v36z" fill="#2a1d1a"/><path d="M10 66q2-16 22-16t22 16z" fill="#c32f12"/><rect x="27" y="42" width="10" height="12" fill="#e0b088"/><ellipse cx="32" cy="33" rx="13" ry="15" fill="${skin}"/><path d="M18 32q2-16 15-16 13 0 13 16-8-3-12-9-6 8-16 9z" fill="#2a1d1a"/>`,
+  lao: `<path d="M8 66q2-17 24-17t24 17z" fill="#14201a"/><path d="M25 50l7 8 7-8z" fill="#fff"/><rect x="27" y="42" width="10" height="11" fill="#e0b088"/><ellipse cx="32" cy="33" rx="14" ry="15" fill="${skin}"/><path d="M17 30q0-15 15-15t15 15q-3-6-7-7-8 2-16 0-4 1-7 7z" fill="#8a8f8b"/><path d="M25 39q7-4 14 0-7 3-14 0z" fill="#8a8f8b"/>`,
+  li: `<path d="M8 66q2-17 24-17t24 17z" fill="#1f6a38"/><rect x="27" y="42" width="10" height="11" fill="#e0b088"/><ellipse cx="32" cy="33" rx="13.5" ry="15" fill="${skin}"/><path d="M17 31q-1-18 16-17 15 0 14 17-3-3-4-8-12 3-20-1-3 4-6 9z" fill="#14201a"/><g fill="none" stroke="#14201a" stroke-width="1.8"><circle cx="26" cy="33.5" r="4.5"/><circle cx="38" cy="33.5" r="4.5"/><path d="M30.5 33.5h3"/></g>` }[k]}
+  <g fill="#14201a"><circle cx="26.5" cy="33.5" r="1.6"/><circle cx="37.5" cy="33.5" r="1.6"/></g><path d="M28 ${k === 'lao' ? 43 : 41}q4 3 8 0" fill="none" stroke="#a4452f" stroke-width="1.8" stroke-linecap="round"/></g></svg>`;
+const DRINK = {
+  tea: ['热茶', '熱いお茶', '<path d="M10 20h24v9a9 9 0 01-9 9h-6a9 9 0 01-9-9z" fill="#fff" stroke="currentColor" stroke-width="2"/><path d="M34 22h3a4 4 0 010 9h-4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 23h20v3H12z" fill="#b8792f"/><path d="M18 15q-3-3 0-6M26 15q-3-3 0-6" fill="none" stroke="#8a8f8b" stroke-width="2" stroke-linecap="round"/>'],
+  beer: ['冰啤酒', '冷えたビール', '<path d="M11 14h20v24H11z" fill="#f3b52f" stroke="currentColor" stroke-width="2"/><path d="M31 19h5v13h-5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 15a5 5 0 016-6 6 6 0 0111 0 5 5 0 017 6z" fill="#fff" stroke="currentColor" stroke-width="2"/>'],
+  cola: ['可乐', 'コーラ', '<path d="M12 12h22l-3 26H15z" fill="#5a2a1a" stroke="currentColor" stroke-width="2"/><path d="M24 12l5-9" stroke="#c32f12" stroke-width="3" stroke-linecap="round"/><path d="M17 17h5v5h-5zM25 20h5v5h-5z" fill="#fff" opacity=".55"/>'],
+  baijiu: ['白酒', '白酒', '<path d="M19 6h8v8q5 3 5 8v16H14V22q0-5 5-8z" fill="#fff" stroke="currentColor" stroke-width="2"/><path d="M15 24h16v8H15z" fill="#c32f12"/><path d="M19 6h8v4h-8z" fill="#c32f12"/>'],
+  water: ['冰水', '氷水', '<path d="M12 10h22l-3 28H15z" fill="#d5eef5" stroke="currentColor" stroke-width="2"/><path d="M16 17h6v6h-6zM24 21h6v6h-6z" fill="#fff" stroke="#7fb4c4" stroke-width="1.5"/>'] };
+const cup = (k) => `<svg class="cup" viewBox="0 0 46 44" aria-hidden="true">${DRINK[k][2]}</svg>`;
+const TABLE = [['wang', '王姐', 'tea', '我不喝酒，要一杯热茶。', 'Wǒ bù hē jiǔ, yào yì bēi rè chá.', 'お酒は飲まないので、熱いお茶を。'], ['lao', '老王', 'beer', '先来一瓶啤酒，要冰的。', 'Xiān lái yì píng píjiǔ, yào bīng de.', 'まずビール1本、冷えたので。'], ['li', '小李', 'cola', '我是开车来的，喝可乐吧。', 'Wǒ shì kāichē lái de, hē kělè ba.', '車で来たから、コーラにするよ。']];
+const BACK = [['真的假的？', 'Zhēn de jiǎ de?', 'ほんとに？', '真的！今天头还疼呢。', 'Zhēn de! Jīntiān tóu hái téng ne.', 'ほんとだよ！今日まだ頭が痛い。', 1], ['厉害！', 'Lìhai!', 'すごい！', '哪里哪里，我妻子很生气。', 'Nǎlǐ nǎlǐ, wǒ qīzi hěn shēngqì.', 'いやいや、妻が怒ってるよ。', 1], ['恭喜恭喜！', 'Gōngxǐ gōngxǐ!', 'おめでとう！', '啊？恭喜什么？', 'Á? Gōngxǐ shénme?', 'え？何がおめでとう？', 0]];
+const talkB = (z, p, j) => `<div class="b"><div class="z" lang="zh-CN">${z}</div><div class="py">${p}</div><div class="j">${j}</div></div>`;
+Q[5] = { html() { this.k = null; return prac(5, `<h1 class="ask">次は、どっちにする？</h1><div class="fork">
+    <button data-pick="table"><span class="scene">${TABLE.map((t) => who(t[0], 'wf')).join('')}</span><b>注文を聞く</b><small>3人の飲み物を聞き取って、運ぶ</small></button>
+    <button data-pick="back"><span class="scene"><i>？！</i>${who('lao', 'wb')}</span><b>あいづちを打つ</b><small>返し方しだいで、相手の反応が変わる</small></button></div><p class="sub" style="margin-top:16px">選ばなかったほうは、別の日に出ます。</p>`); },
+  pick(v, el) {
+    if (!this.k) { this.k = v; this.got = {}; this.at = null; this.used = new Set(); return this[v](); }
+    if (this.k === 'back') { const r = BACK[v]; this.used.add(v); el.classList.add('no'); $('#talk').innerHTML = `<div class="me">${talkB(r[0], r[1], r[2])}</div><div class="them">${who('lao', 'face')}${talkB(r[3], r[4], r[5])}</div>`;
+      return tray(r[6] ? 'good' : 'soft', r[6] ? '自然なあいづちです' : '相手がきょとんとしました', r[6] ? 'ほかの返し方も試すと、違う反応が返ってきます。' : '「恭喜」は、結婚や昇進などおめでたい時のことばです。', goNext(5)); }
+    if (v[0] === 'p') { this.at = +v.slice(1); return this.seats(); }
+    if (this.at === null) return toast('先に、注文を聞く人を選んでください。');
+    for (const i in this.got) if (this.got[i] === v) delete this.got[i];
+    this.got[this.at] = v; const rest = TABLE.findIndex((_, i) => !this.got[i]); $('#tray').innerHTML = ''; if (rest >= 0) { this.at = null; return this.seats(); }
+    this.at = null; this.seats(); const bad = TABLE.filter((t, i) => this.got[i] !== t[2]);
+    tray(bad.length ? 'soft' : 'good', bad.length ? `${bad.map((t) => t[1]).join('、')}が首をかしげています` : '全員にそろいました', bad.length ? 'もう一度聞いて、入れかえられます。' : '「要」「来」「喝」は、どれも注文に使えます。', goNext(5)); },
+  table() { $('.body').innerHTML = `<h1 class="ask">だれに、何を運ぶ？</h1><div id="seats"></div><h2 class="sub" style="margin:18px 0 8px">運ぶもの</h2><div class="cups">${Object.entries(DRINK).map(([k, d]) => `<button data-pick="${k}" aria-label="${d[0]}（${d[1]}）">${cup(k)}<b lang="zh-CN">${d[0]}</b></button>`).join('')}</div>`; this.seats(); },
+  seats() { const t = TABLE[this.at]; $('#seats').innerHTML = `<div class="seats">${TABLE.map(([k, n], i) => `<button data-pick="p${i}" aria-pressed="${this.at === i}">${who(k)}<b lang="zh-CN">${n}</b><span class="tray1">${this.got[i] ? cup(this.got[i]) : ''}</span></button>`).join('')}</div>
+      <div class="heard" aria-live="polite">${t ? `<div class="z" lang="zh-CN">${t[3]}</div><div class="py">${t[4]}</div><small>実際は声だけ。文字は答えたあとに出ます。</small>` : '人をタップすると、注文が聞こえます。'}</div>`; },
+  back() { $('.body').innerHTML = `<h1 class="ask">なんて返す？</h1><div class="them">${who('lao', 'face')}${talkB('我昨天喝了十瓶啤酒。', 'Wǒ zuótiān hēle shí píng píjiǔ.', '昨日、ビールを10本飲んだんだ。')}</div><div id="talk" class="talk2"></div><div class="opts">${BACK.map((r, i) => `<button class="opt two-l" data-pick="${i}"><span class="z" lang="zh-CN">${r[0]}</span><span class="py">${r[1]}</span></button>`).join('')}</div>`; } };
+
+/* 本音はどっち: 意味を選ぶ → 逆の気持ちなら先にどちらを言うか */
+const HON = { good: ['很好吃', 'hěn hǎochī', 'おいしい'], dear: ['很贵', 'hěn guì', '高い'] };
+const hon = (a, b) => `<div class="joint joined"><div class="half ${a ? '' : 'wait'}">${a ? `<div class="z" lang="zh-CN">这家店${HON[a][0]}，</div><div class="py">Zhè jiā diàn ${HON[a][1]},</div>` : '<span>先に言うのは…</span>'}</div><div class="sock"><span class="pin" lang="zh-CN">不过</span></div><div class="half ${b ? '' : 'wait'}">${b ? `<div class="z" lang="zh-CN">${HON[b][0]}。</div><div class="py">${HON[b][1]}.</div>` : '<span>……</span>'}</div></div>`;
+Q[6] = { html() { this.st = 1; return prac(6, `${SHOP}<h1 class="ask" id="aq">友達のひとこと。<br>この店に、また来たそう？</h1><div id="hon">${hon('good', 'dear')}</div>
+  <div class="opts pair" id="os"><button class="opt" data-pick="go">また来たい</button><button class="opt" data-pick="no">あまり来たくない</button></div>`); },
+  pick(v, el) {
+    if (this.st === 1) { settle(el, '[data-pick=no]', v === 'no'); this.st = 2; return tray(v === 'no' ? 'good' : 'soft', '本音は「あまり来たくない」', 'おいしい、でも高い。「不过」のあとに来たほうが本音です。', `<button class="key" data-act="flip">逆の気持ちなら？</button>`); }
+    const ok = v === 'dear'; settle(el, '[data-pick=dear]', ok); $('#hon').innerHTML = hon('dear', 'good');
+    tray(ok ? 'good' : 'soft', ok ? '今度は「また来たい」' : '先に「高い」を言います', '高い、でもおいしい。同じ2つのことでも、順番で気持ちが逆になります。', goNext(6)); },
+  flip() { $('#tray').innerHTML = ''; $('#aq').innerHTML = '「また来たい」なら、<br>先に言うのはどっち？'; $('#hon').innerHTML = hon(); $('#os').innerHTML = ['good', 'dear'].map((k) => `<button class="opt two-l" data-pick="${k}"><span class="z" lang="zh-CN">${HON[k][0]}</span><span class="sub">${HON[k][2]}</span></button>`).join(''); view.scrollTop = 0; } };
+
+/* すっきり言う: 省ける語を消す。跡は残し、短い文を下に並べる */
+const CUT = [['因为', 1], ['明天', '「明天」を消すと、いつの話かわからなくなります。'], ['要', '「要」を消すと、予定だと伝わりにくくなります。'], ['开会，', '「开会」は理由の中心なので、残します。'], ['所以', 1], ['今天', '「今天」は明日との対比になっているので、残します。'], ['不能', '「不能」を消すと、反対の意味になります。'], ['喝', '「喝」がないと、何の話かわからなくなります。'], ['太多。', '「太多」を消すと、「まったく飲めない」になります。']];
+Q[7] = { html() { this.off = new Set(); return prac(7, `<h1 class="ask">友達に話すなら、<br>省ける語を2つタップ</h1><div class="cut">${CUT.map(([w], i) => `<button data-pick="${i}" lang="zh-CN">${w}</button>`).join('')}</div><p class="mean">明日は会議なので、今日はあまり飲めない。</p><div id="short"></div>`); },
+  pick(v, el) { const c = CUT[v][1]; if (this.off.size === 2 || this.off.has(v)) return; if (c !== 1) return tray('soft', '', c + 'ほかの語を試してみてください。');
+    this.off.add(v); el.classList.add('gone'); el.setAttribute('aria-label', CUT[v][0] + '（省いた）'); $('#tray').innerHTML = ''; if (this.off.size < 2) return;
+    $('#short').innerHTML = `<div class="half in"><div class="z" lang="zh-CN">明天要开会，<br>今天不能喝太多。</div><div class="py">Míngtiān yào kāihuì,<br>jīntiān bù néng hē tài duō.</div></div>`;
+    tray('good', '並べるだけで伝わります', '長い文も正しい言い方です。会話では、理由と結果をそのまま並べることがよくあります。', goNext(7)); } };
+
+const GROW = [
+  { add: '跟同事', ja: '同僚と', full: '同僚とご飯に行く。', ok: [1, 2], tip: '「だれと」は、「吃饭」より前に言います。' },
+  { add: '下班以后', ja: '仕事のあと', full: '仕事のあと、同僚とご飯に行く。', ok: [0, 1, 2], tip: '「いつ」は、動作より前に言います。' },
+  { add: '附近', ja: '近く', full: '仕事のあと、同僚と近くへご飯に行く。', ok: null, tip: '行き先は「去」のすぐあとです。' }];
+Q[1] = { html() { this.g = 0; this.t = ['我', '去', '吃饭']; this.lastIn = -1; return prac(1, `<div class="why"><span>4日前に迷った語です</span><button data-act="mute">もう出さない</button></div><div id="gw">${this.inner()}</div>`); },
   inner() { const g = GROW[this.g]; return `<h1 class="ask">${g ? `<span lang="zh-CN" class="c">${g.add}</span>「${g.ja}」<br>どこに入る？` : '3語の文が、<br>ここまで伸びました'}</h1>
-    <div class="grow"><svg class="gc" viewBox="0 0 60 200" preserveAspectRatio="xMidYMax slice" aria-hidden="true">${cane(20, 18, 200 - 44 * (2 + this.g), 200, 44, '#4c9440', '#1f6a38')}${leaf(34, 200 - 44 * (2 + this.g) + 14, -30, .55, '#1f6a38')}${this.g ? leaf(22, 132, 200, .45, '#4c9440') : ''}</svg><div class="gs">${this.t.map((w, i) => `${g ? `<button class="gap" data-pick="${i}" aria-label="${w} の前に入れる"></button>` : ''}<span class="gw ${i === this.lastIn ? 'new' : ''}" lang="zh-CN">${w}</span>`).join('')}${g ? `<button class="gap" data-pick="${this.t.length}" aria-label="最後に入れる"></button>` : ''}</div></div>
-    <p class="mean">${this.g ? GROW[this.g - 1].full : '食事に行きます。'}</p>`; },
+    <div class="grow"><svg class="gc" viewBox="0 0 60 200" preserveAspectRatio="xMidYMax slice" aria-hidden="true">${cane(20, 18, 200 - 40 * (2 + this.g), 200, 40, '#4c9440', '#1f6a38')}${leaf(34, 200 - 40 * (2 + this.g) + 14, -30, .55, '#1f6a38')}${this.g ? leaf(22, 132, 200, .45, '#4c9440') : ''}</svg><div class="gs">${this.t.map((w, i) => `${g ? `<button class="gap" data-pick="${i}" aria-label="${w} の前に入れる"></button>` : ''}<span class="gw ${i === this.lastIn ? 'new' : ''}" lang="zh-CN">${w}</span>`).join('')}${g ? `<button class="gap" data-pick="${this.t.length}" aria-label="最後に入れる"></button>` : ''}</div></div>
+    <p class="mean">${this.g ? GROW[this.g - 1].full : '私はご飯に行く。'}</p>`; },
   pick(v) { v = +v; const g = GROW[this.g];
-    if (!g.ok.includes(v)) return tray('soft', '', `中国語では「${g.ja}」を、動作（<span lang="zh-CN">去吃饭</span>）より前に言います。もう1か所試してみてください。`);
+    const ok = g.ok || [this.t.indexOf('去') + 1]; if (!ok.includes(v)) return tray('soft', '', g.tip + 'もう1か所試してみてください。');
     this.t.splice(v, 0, g.add); this.lastIn = v; this.g++; $('#gw').innerHTML = this.inner(); $('#tray').innerHTML = '';
-    if (this.g === 2) tray('good', '文が育ちました', '「いつ」「だれと」は、どちらも動作の前。日本語と同じ感覚で並べられます。', goNext(1)); } };
+    if (this.g === 3) tray('good', '文が育ちました', '「いつ」「だれと」は動作の前、行き先は「去」のすぐあと。', goNext(1)); } };
 
 const L6 = '我现在住在上海，不过还不太熟悉。';
 Q[8] = { html: () => prac(8, `<h1 class="sub" style="font-weight:500;font-size:15px">中国語で言ってみましょう</h1><p class="saybig">今、上海に住んでいますが、まだあまり詳しくないです。</p>
@@ -277,8 +311,7 @@ function route() {
 const cur = () => Q[(location.hash.match(/practice-(\d)/) || [])[1]];
 const ACT = {
   prefs, shut, hint: () => { $('#hint').innerHTML = '<span lang="zh-CN">不过</span><span lang="zh-CN">不太</span><span lang="zh-CN">熟悉</span>'; },
-  swap() { const q = cur(); q.o = 1 - q.o; $('#hon').innerHTML = q.pair(); q.show(); },
-  pinoff: () => cur().done(true), pinon: () => cur().done(false),
+  flip: () => cur().flip(),
   mute: () => { shut(); toast('練習に出さないようにしました。「ことば」からいつでも戻せます。'); },
   mic(el) { if (el.classList.toggle('live')) { el.innerHTML = I.stop; $('#mt').textContent = '聞いています（画面案では録音しません）'; } else cur().model(); },
   model: () => cur().model(), finish: () => { S.step = 0; },
