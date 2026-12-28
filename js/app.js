@@ -40,10 +40,15 @@
   const jaHtml = (s) => esc(s).replace(/「([^「」ぁ-ゖァ-ヺー]*[\u3400-\u9fff][^「」ぁ-ゖァ-ヺー]*)」/g, '「<span lang="zh-CN">$1</span>」');
   // 意味の短い表示: 最初の文の、かっこの外にある「の手前まで
   const gloss = (it) => {
-    const t = String(it.ja || "").replace(/^（[^）]*）/, "").split("。")[0];
-    let d = 0, cut = t.length;
-    for (let i = 0; i < t.length; i++) { const ch = t[i]; if (ch === "（" || ch === "(") d++; else if (ch === "）" || ch === ")") d = Math.max(0, d - 1); else if (ch === "「" && !d && i) { cut = i; break; } }
-    return t.slice(0, cut).trim() || it.ja || "";
+    const t = String(it.ja || "").replace(/^（[^）]*）/, "");
+    let d = 0, cut = t.length, open = -1;
+    for (let i = 0; i < t.length; i++) {
+      const ch = t[i];
+      if (ch === "（" || ch === "(") { if (!d) open = i; d++; } else if (ch === "）" || ch === ")") d = Math.max(0, d - 1);
+      else if (!d && (ch === "。" || (ch === "「" && i))) { cut = i; break; }
+    }
+    let g = t.slice(0, cut); if (d && open > 0 && cut === t.length) g = g.slice(0, open); // 閉じないかっこは外す
+    return g.trim() || it.ja || "";
   };
   // 文の中の語に朱の印（見つからなければそのまま）
   function mark(z, w, cls) {
@@ -234,7 +239,7 @@
   const sense = (it) => SAME_W[it.w] > 1 && (String(it.id).includes("#") || !E.word(it.w) || E.word(it.w) !== it);
   const STAGES = ["話を受けて、次へつなぐ", "条件・選ぶ・同時に", "逆のこと・付け足し・程度", "条件の強さ・目的・話の展開", "HSK4級の複文と意外さ", "聞いてわかればよい接続詞"];
   // 練習の出し方（しかけ担当）。語は表記 w で受け渡す
-  const E = X.create({ practice: window.PRACTICE || [], words: LEX.filter((x) => !String(x.id).includes("#") && !AFFIX(x)), hasAudio });
+  const E = X.create({ kinds: ["spot", "pair"], practice: window.PRACTICE || [], words: LEX.filter((x) => !String(x.id).includes("#") && !AFFIX(x)), hasAudio });
   // 同じ字の語の、自分の例文で作る「どの語が聞こえた」「何と言った」
   function ownForms(it) {
     const out = [];
@@ -255,11 +260,17 @@
   const sessDone = () => S && S.day === today() && S.i >= S.list.length;
   const sessMid = () => S && S.i > 0 && S.i < S.list.length;
   function buildSession(extraNew) {
-    const p = C.plan(R, freshOrder(), extraNew ? { newPerSession: extraNew } : null);
+    const order = freshOrder(), p = C.plan(R, order, extraNew ? { newPerSession: extraNew } : null);
     const ids = {}, rv = [], fr = [];
     // 練習は表記で受け渡すので、同じ字の語は1回に1つだけ
     p.review.forEach((x) => { const it = BY.get(x.key.slice(2)); if (it && !(it.w in ids)) { ids[it.w] = it.id; rv.push({ it, why: x.why, n: R.get(x.key).n }); } });
     p.fresh.forEach((k) => { const it = BY.get(k.slice(2)); if (it && !(it.w in ids)) { ids[it.w] = it.id; fr.push(it); } });
+    // 同じ字の語で1つ落としたら、まだ会っていない次の語で埋める
+    if (fr.length < p.fresh.length) for (const x of order) {
+      if (fr.length >= p.fresh.length) break;
+      const r = R.get(x.key); if (r && !(r.n === 0 && !r.known && !r.off)) continue;
+      if (!(x.it.w in ids) && !p.fresh.includes(x.key)) { ids[x.it.w] = x.it.id; fr.push(x.it); }
+    }
     const list = E.compose({ review: rv.filter((r) => !sense(r.it)).map((r) => ({ w: r.it.w, why: r.why, n: r.n })), fresh: fr.filter((it) => !sense(it)).map((it) => it.w), hist, size: 7 });
     const story = list.length && list[list.length - 1].type === "story" ? list.pop() : null;
     const ear = (it, o) => Object.assign({ type: "ear", id: "ear:" + it.id, target: it.w, words: [it.w] }, o);
@@ -308,7 +319,7 @@
     return seq;
   }
   // かかる時間の見積もり（1枚あたりの秒。聞いて選ぶ形は短く、ひと話や組み立てる形は長い）
-  const SEC = { tone: 15, cloze: 25, catch: 25, ear: 30, say: 40, guess: 50, next: 50, stance: 70, grow: 70, trim: 50, reply: 50, table: 70, choice: 60, story: 120 };
+  const SEC = { tone: 15, cloze: 25, catch: 25, ear: 30, say: 40, spot: 30, pair: 30, guess: 50, next: 50, stance: 70, grow: 70, trim: 50, reply: 50, table: 70, choice: 60, story: 120 };
   const estMin = (l) => Math.max(1, Math.round(l.reduce((n, c) => n + (SEC[c.type] || 40), 0) / 60));
   const idOf = (w) => (S && S.ids[w]) || (byW(w) || {}).id;
   // カードの語は、その回に予定した id の語（同じ字の別の意味と取り違えない）
@@ -331,7 +342,7 @@
   const after = (html) => { $("#after").innerHTML = html; };
   // 復習の理由。聞き取る・思い出す練習では答えの語を出さない
   function whyBar(c) {
-    const hide = ["cloze", "catch", "say", "ear"].includes(c.type), w = c.target;
+    const hide = ["cloze", "catch", "say", "ear", "spot", "pair"].includes(c.type), w = c.target;
     const text = c.why ? (hide ? "この問題の語は、" : "") + c.why : c.retry ? `さっき迷った${hide ? "語" : "「" + w + "」"}を、別の形でもう一度だけ` : c.check ? "さっき出会った語が、1つ入っています" : "";
     if (!text) return "";
     const it = itemOf(w);
@@ -339,8 +350,8 @@
   }
 
   /* ================= 練習の種類 ================= */
-  const KIND = { ear: "音で会う", tone: "音の形", guess: "見当をつける", next: "続きはどっち", stance: "本音はどっち", grow: "文を育てる", trim: "すっきり言う", reply: "あいづちを打つ", table: "注文を聞く", cloze: "どの語が聞こえた", catch: "何と言った", say: "言ってみる", story: "今夜のひと話" };
-  const KIND_SUB = { next: "つなぎ言葉まで聞いて、続きを予想する", stance: "言う順番で、本音が逆になる", grow: "短い文に語を差し込んで伸ばす", trim: "長い文から、省ける語を消す", reply: "返し方で、相手の反応が変わる", table: "3人の注文を聞いて出す", cloze: "文の中から、その語を聞き取る", catch: "文字なしで聞いて、意味を選ぶ", say: "日本語から、その語を思い出して言う" };
+  const KIND = { ear: "音で会う", tone: "音の形", guess: "見当をつける", next: "続きはどっち", stance: "本音はどっち", grow: "文を育てる", trim: "すっきり言う", reply: "あいづちを打つ", table: "注文を聞く", cloze: "どの語が聞こえた", catch: "何と言った", say: "言ってみる", spot: "まちがい探し", pair: "どちらの声", story: "今夜のひと話" };
+  const KIND_SUB = { next: "つなぎ言葉まで聞いて、続きを予想する", stance: "言う順番で、本音が逆になる", grow: "短い文に語を差し込んで伸ばす", trim: "長い文から、省ける語を消す", reply: "返し方で、相手の反応が変わる", table: "3人の注文を聞いて出す", cloze: "文の中から、その語を聞き取る", catch: "文字なしで聞いて、意味を選ぶ", say: "日本語から、その語を思い出して言う", spot: "聞こえた文と違う語を、1つ見つける", pair: "日本語に合う声を、2つから選ぶ" };
   const D = {
     // 音で会う: 見出し語を音だけで聞いて意味を選ぶ。漢字とピンインは答えたあと
     ear(x, c, end) {
@@ -479,6 +490,33 @@
         tray(ok ? "good" : "soft", ok ? "聞き取れました" : `「${zh(c.target)}」でした`, it ? jaHtml(it.ja) : ""); play(z); end(ok ? 2 : 0);
       }, true);
     },
+    // まちがい探し: 1語だけ替えた文を見ながら聞き、違う語を押す
+    spot(x, c, end) {
+      const z = c.line[0], sw = E.swapped(c), it = itemOf(c.target);
+      if (!sw) return D.catch(x, c, end);
+      $("#q").innerHTML = `${whyBar(c)}<h1 class="ask">1つだけ、声と違う語があります。<br>どれ？</h1><div class="cut" lang="zh-CN">${sw.cells.map((t, i) => `<button data-i="${i}">${esc(t.t)}</button>`).join("")}</div><div style="margin-top:12px">${sayBtn(z, "もう一度聞く")}</div>`;
+      play(z, $("#q .say"));
+      $$(".cut button").forEach((b) => { b.onclick = () => {
+        const ok = sw.cells[+b.dataset.i].hit;
+        $$(".cut button").forEach((o) => { o.disabled = true; if (sw.cells[+o.dataset.i].hit) o.classList.add("gone"); });
+        after(`<div class="half" style="margin-top:14px;display:grid;grid-template-columns:1fr 44px;gap:12px;align-items:center"><div><div class="z" lang="zh-CN">${mark(z, c.target)}</div><div class="py">${esc(c.line[1])}</div><div class="j">${esc(c.line[2])}</div></div>${sayBtn(z)}</div>`);
+        tray(ok ? "good" : "soft", ok ? "見つけました" : `違ったのは「${zh(sw.foil)}」です`, `声は「${zh(c.target)}」と言っています。${it ? jaHtml(it.ja) : ""}`); play(z); end(ok ? 2 : 0);
+      }; });
+    },
+    // どちらの声: 日本語を見て、合う声を2つから選ぶ（文字は答えたあと）
+    pair(x, c, end) {
+      const o = E.rival(c), it = itemOf(c.target); if (!o) return D.catch(x, c, end);
+      const two = shuffle([[c.line, 1], [o, 0]]);
+      $("#q").innerHTML = `${whyBar(c)}<p class="saybig">${esc(c.line[2])}</p><h1 class="ask">こう言っているのは、どちらの声？</h1><div class="opts" id="pr">${two.map((t, i) => `<div style="display:grid;grid-template-columns:44px 1fr;gap:12px;align-items:center">${sayBtn(t[0][0], `${i + 1}つ目を聞く`)}<button class="opt" data-i="${i}">${i + 1}つ目</button></div>`).join("")}</div>`;
+      const says = $$("#pr .say"), idle = () => says[1].isConnected && !$("#after").innerHTML;
+      play(two[0][0][0], says[0]).then((ok) => { if (ok && idle()) setTimeout(() => { if (idle()) play(two[1][0][0], says[1]); }, 500); });
+      $$("#pr .opt").forEach((b) => { b.onclick = () => {
+        const ok = !!two[+b.dataset.i][1];
+        $$("#pr .opt").forEach((q) => { q.disabled = true; if (two[+q.dataset.i][1]) q.classList.add("ok"); }); if (!ok) b.classList.add("no");
+        after(two.map(([l, k], i) => `<div class="half" style="margin-top:10px;display:grid;grid-template-columns:1fr 44px;gap:12px;align-items:center"><div><p class="sub">${i + 1}つ目</p><div class="z" lang="zh-CN">${k ? mark(l[0], c.target) : esc(l[0])}</div><div class="py">${esc(l[1])}</div><div class="j">${esc(l[2])}</div></div>${sayBtn(l[0])}</div>`).join(""));
+        tray(ok ? "good" : "soft", ok ? "聞き分けました" : `${two.findIndex((t) => t[1]) + 1}つ目でした`, it ? `${zh(it.w, "c")}　${jaHtml(it.ja)}` : ""); play(c.line[0]); end(ok ? 2 : 0);
+      }; });
+    },
     // 何と言った: 文字なしで聞いて、意味を選ぶ
     catch(x, c, end) {
       $("#q").innerHTML = `${whyBar(c)}<h1 class="ask">文字なしで聞いてください。<br>何と言った？</h1>${bigPlay(c.line[0])}<div id="rev" class="reveal" hidden></div>`;
@@ -560,7 +598,7 @@
         // 迷った語は、同じ回の少し後に別の形でもう1回だけ。1回に2語まで（多いとしつこくなる）
         if (g === 0 && !S.again.includes(w) && S.again.length < 2 && S.i < S.list.length - 2) {
           const used = new Set(S.list.flatMap((y) => [y.id].concat((y.options || []).map((o) => o.id))));
-          const r = E.pickForm(w, hist, { easy: true, used });
+          const own = BY.get(id), r = own && sense(own) ? ownForms(own).find((y) => !used.has(y.id) && !used.has(y.line[0])) || null : E.pickForm(w, hist, { easy: true, used });
           S.again.push(w);
           if (r) S.list.splice(Math.min(S.i + 3, S.list.length - 1), 0, Object.assign(r, { retry: true }));
         }
@@ -577,8 +615,10 @@
     if (!S || (S.day !== today() && !sessMid())) { S = buildSession(); saveS(); }
     const done = sessDone(), mid = sessMid(), first = !Object.keys(R.all()).length && !store.get("checked", 0);
     const fresh = S.fresh.map((id) => BY.get(id)).filter(Boolean);
-    const g = fresh.filter(isConj).concat(fresh).map(gloss).filter((x, i, a) => x && a.indexOf(x) === i);
-    const title = first ? "はじめまして。<br>まず、知っている<br>語から。" : done ? "今日はここまで。" : g.length >= 2 ? `「${esc(g[0])}」と<br>「${esc(g[1])}」の日` : g.length ? `「${esc(g[0])}」の日` : "思い出す日";
+    // 見出しは短い意味を2つまで（長いとパンダや竹にかかる）
+    const g = fresh.filter(isConj).concat(fresh).map(gloss).filter((x, i, a) => x && a.indexOf(x) === i && x.length <= 9).sort((a, b) => a.length - b.length);
+    const two = g.length >= 2 && g[0].length + g[1].length <= 12;
+    const title = first ? "はじめまして。<br>まず、知っている<br>語から。" : done ? "今日はここまで。" : two ? `「${esc(g[0])}」と<br>「${esc(g[1])}」の日` : g.length ? `「${esc(g[0])}」の日` : fresh.length ? "新しいことばの日" : "思い出す日";
     return `<section class="field hero">${bar()}<h1>${title}</h1>${HERO()}</section>
     <section class="sheet1">
       ${first ? `<h2 class="h2">はじめに、知っている語を外します</h2><p class="sub" style="margin-bottom:14px">1・2級の語を音で聞いて、意味を選ぶだけです。わかった語は毎日の練習に出さず、35日後に一度だけ確かめます。5分ほど。</p><a class="key" href="#check">知っている語を外す</a><div class="alt"><a href="#practice"><span><b>外さずに、今日の練習をはじめる</b><small>新しい語に、すでに知っている語が混ざります</small></span>${I.next}</a></div>` : ""}
@@ -625,7 +665,10 @@
       return `<section class="field pagehead">${bar()}<h1>確認しました</h1><p>${n}語を、知っている語として外しました。35日後に一度だけ確かめます。</p></section><section class="sheet1"><a class="key" href="#today">今日の練習へ</a></section>`;
     }
     const it = CK.list[CK.i];
-    const others = shuffle(LEX.filter((y) => y !== it && y.kind === it.kind && (y.hsk || 9) <= 3 && gloss(y) !== gloss(it))).slice(0, 2);
+    const bare = (t) => t.replace(/[〜～・、（）()…\s]/g, ""), mine = bare(gloss(it));
+    const close = (t) => { const b = bare(t); return !b || b.includes(mine) || mine.includes(b) || b.slice(0, 2) === mine.slice(0, 2); };
+    const others = [];
+    shuffle(LEX.filter((y) => y !== it && y.kind === it.kind && (y.hsk || 9) <= 3 && !close(gloss(y)))).forEach((y) => { if (others.length < 2 && !others.some((o) => bare(gloss(o)) === bare(gloss(y)))) others.push(y); });
     const opts = shuffle([[gloss(it), 1], ...others.map((y) => [gloss(y), 0]), ["わからない", -1]].slice(0, 3)).concat([["わからない", -1]]);
     setTimeout(() => play(wordAudio(it), $(".ear .big")), 200);
     return `<div class="prac"><header class="phead"><a class="quit" href="#today" data-act="ckstop">${I.x}やめる</a><div class="stalk" aria-hidden="true" style="display:block;height:10px;border-radius:5px;background:var(--grow-soft);overflow:hidden"><i style="display:block;height:100%;width:${Math.round(100 * CK.i / CK.list.length)}%;background:var(--grow-2);border-radius:5px"></i></div><span class="left">${CK.i + 1} / ${CK.list.length}</span></header><div class="body"><p class="sub">知っている語を外します。わからない語は、そのまま練習に出てきます。</p>${bigPlay(wordAudio(it))}<h1 class="ask">意味は？</h1><div class="opts">${opts.map(([t, ok]) => `<button class="opt" data-act="ck" data-ok="${ok}">${esc(t)}</button>`).join("")}</div></div><div id="tray"></div></div>`;
@@ -675,7 +718,7 @@
     const ws = talkWords();
     if (!IN_CLAUDE) return `<section class="field pagehead">${bar()}<h1>Claudeと話す</h1><p>会話はClaudeの中で開きます。今日のことばは、ここから持っていけます。</p></section>
       <section class="sheet1"><div style="display:grid;gap:10px"><a class="key" href="${CLAUDE_URL}#talk" target="_blank" rel="noopener">Claudeで開く</a><button class="key line" data-act="copy">会話の準備文をコピー</button></div>
-      <p class="sub" style="margin:14px 0 22px">準備文は、Claudeのチャットに貼るとすぐ会話が始まります。Claude版の熊猫で話した記録は、こちらとは別になります。</p><h2 class="h2">準備文の中身</h2><div class="half" style="font-size:15px;white-space:pre-wrap" id="prep">${esc(C.prepText({ words: ws, scene: { title: "上海での世間話" } }))}</div>
+      <p class="sub" style="margin:14px 0 22px">Claude版が開いたら、下の「会話」を押してください。準備文は、Claudeのチャットに貼るとすぐ会話が始まります。Claude版の熊猫で話した記録は、こちらとは別になります。</p><h2 class="h2">準備文の中身</h2><div class="half" style="font-size:15px;white-space:pre-wrap" id="prep">${esc(C.prepText({ words: ws, scene: { title: "上海での世間話" } }))}</div>
       <h2 class="h2" style="margin-top:26px">話し終わったら</h2><label class="sub" for="back">Claudeが最後に書いた1行を貼ると、「会話で使えた」に入ります。</label><div class="paste"><input id="back" placeholder="熊猫:不过、所以" autocomplete="off" lang="zh-CN"><button class="key" data-act="back">入れる</button></div><p class="sub" id="backmsg" role="status" style="margin-top:8px"></p></section>`;
     return `<section class="field pagehead">${bar()}<h1>Claudeと話す</h1><p>台本はありません。通じれば、そのまま続きます。直すのは終わってから1つだけ。</p></section>
       <section class="sheet1"><h2 class="h2">長さ</h2><div class="seg" style="margin-bottom:20px">${[[4, "4往復"], [8, "8往復"], [0, "決めない"]].map(([v, t]) => `<button data-act="turns" data-v="${v}" aria-pressed="${turns === v}">${t}</button>`).join("")}</div>
@@ -890,6 +933,6 @@
     window.claude.use("tts").then(async (t) => { if (!t) return; const l = t.languages ? await t.languages().catch(() => undefined) : undefined; if (Array.isArray(l) && l.some((x) => /^zh/i.test(x))) claudeTts = t; }).catch(() => {});
   } else Chat.sample = null;
 
-  window.XM = { R, S: () => S, ORDER, buildSession, syllables, E }; // 確認用
+  window.XM = { R, S: () => S, ORDER, buildSession, syllables, E, gloss, LEX }; // 確認用
   route();
 })();
