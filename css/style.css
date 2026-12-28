@@ -325,3 +325,4 @@ svg.i{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .hero h1{max-width:76%}
 @media (max-height:700px){.hero{height:224px}.hero .art{height:150px}.hero h1{font-size:26px}}
 .why span{flex:1 1 auto;min-width:0}.why button{flex:none}
+.new4 button span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}

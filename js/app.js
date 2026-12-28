@@ -622,10 +622,10 @@
     return `<section class="field hero">${bar()}<h1>${title}</h1>${HERO()}</section>
     <section class="sheet1">
       ${first ? `<h2 class="h2">はじめに、知っている語を外します</h2><p class="sub" style="margin-bottom:14px">1・2級の語を音で聞いて、意味を選ぶだけです。わかった語は毎日の練習に出さず、35日後に一度だけ確かめます。5分ほど。</p><a class="key" href="#check">知っている語を外す</a><div class="alt"><a href="#practice"><span><b>外さずに、今日の練習をはじめる</b><small>新しい語に、すでに知っている語が混ざります</small></span>${I.next}</a></div>` : ""}
-      ${fresh.length && !done && !first ? `<h2 class="h2">新しい${fresh.length}語<span class="sub" style="font-weight:400">　まず音から</span></h2>
-      <div class="new4">${fresh.map((it) => `<button data-say="${esc(wordAudio(it) || exs(it)[0][0])}" class="say">${I.play}${esc(gloss(it))}</button>`).join("")}</div>` : ""}
       ${first ? "" : done ? `<p class="sub" style="margin-bottom:18px">今日の分は終わりました。次の復習は、間をあけて出てきます。</p>` : `<ol class="plan" aria-label="今日の${S.list.length}問"><li style="flex:1"><div>${S.list.map((_, k) => `<i class="${k < S.i ? "done" : ""}"></i>`).join("")}</div>${S.list.length}問・${estMin(S.list.slice(S.i))}分ほど</li></ol>`}
       ${first ? "" : done ? `<button class="key" data-act="more">新しいことばを、もう3つ</button>` : S.list.length ? `<a class="key" href="#practice">${mid ? `続きから（あと${S.list.length - S.i}問）` : `今日の${S.list.length}問をはじめる`}</a>` : `<p class="sub">いま出せる練習がありません。</p>`}
+      ${fresh.length && !done && !first ? `<h2 class="h2" style="margin-top:24px">新しい${fresh.length}語<span class="sub" style="font-weight:400">　まず音から</span></h2>
+      <div class="new4">${fresh.map((it) => `<button data-say="${esc(wordAudio(it) || exs(it)[0][0])}" class="say">${I.play}<span>${esc(gloss(it).replace(/（[^）]*）/g, ""))}</span></button>`).join("")}</div>` : ""}
       <div class="alt">
         <a href="#talk"><span><b>${done ? "今日のことばで話す" : "先に話したい"}</b><small>今日のことばを使って、Claudeと短く話す</small></span>${I.next}</a>
       </div>
