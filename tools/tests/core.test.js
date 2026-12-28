@@ -1,28 +1,51 @@
-const assert=require("assert");
-global.window={};require(require("path").join(__dirname,"../../js/core.js"));require(require("path").join(__dirname,"../../js/words.js"));
-const C=window.XMCore, W=window.WORDS;
-const mem={}; const st={get:(k,d)=>k in mem?JSON.parse(mem[k]):d,set:(k,v)=>mem[k]=JSON.stringify(v)};
-mem.prog=JSON.stringify({"w:还是":{b:3,n:4,t:1,g:2,due:5},"s:你好":{b:1,n:1,t:1,g:0,due:5}});
-const R=C.Records(st); assert.equal(R.get("w:还是").st,2); assert.equal(R.get("s:你好").st,0);
-const items=W.map(w=>({key:"w:"+w.w}));
-let t0=Date.UTC(2027,0,1,1);
-let p=C.plan(R,items,{now:t0}); console.log("plan1",p.review.map(x=>x.key+" / "+x.why),p.fresh,p.later);
-assert.ok(p.review.find(x=>x.key==="w:还是")); assert.equal(p.fresh.length,5);
-// learn fresh: meet, hear ok -> stage1, say ok -> stage2
-const k=p.fresh[0]; R.meet(k,t0); assert.equal(R.get(k).st,0);
-R.grade(k,2,"hear",t0); assert.equal(R.get(k).st,1); assert.equal(R.get(k).b,1);
-R.grade(k,2,"say",t0+C.DAY); assert.equal(R.get(k).st,2);
-R.grade(k,0,"say",t0+5*C.DAY); assert.equal(R.get(k).st,2); assert.equal(R.get(k).b,0); assert.equal(R.get(k).lapse,1);
-console.log("why",C.why(R.get(k),t0+5*C.DAY+3*C.HOUR));
-R.used(k,t0+6*C.DAY); assert.equal(R.get(k).st,3);
-// review cap: make 30 due
-items.slice(10,40).forEach(it=>{R.meet(it.key,t0);R.grade(it.key,2,"hear",t0)});
-p=C.plan(R,items,{now:t0+3*C.DAY}); console.log("cap",p.review.length,p.fresh.length,p.later); assert.equal(p.review.length,8); assert.equal(p.fresh.length,4);
-// off
-R.setOff(items[10].key,true); p=C.plan(R,items,{now:t0+3*C.DAY}); assert.ok(!p.review.find(x=>x.key===items[10].key));
-console.log(C.tally(R,items));
-console.log(C.nextLabel(t0+C.DAY,t0), C.nextLabel(t0+3*C.DAY,t0), C.nextLabel(t0+20*C.DAY,t0));
-const txt=C.prepText({scene:{title:"初めての会食",setting:"取引先と"},words:W.slice(0,4)}); console.log(txt);
-assert.deepEqual(C.parseUsed(txt+"\n\n好的！\n熊猫:还是、的话、不存在",W.map(w=>w.w)),["还是","的话"]);
-assert.deepEqual(C.parseUsed("熊猫：なし",W.map(w=>w.w)),[]);
+// node tools/tests/core.test.js
+const assert = require("assert"), path = require("path");
+global.window = {};
+require(path.join(__dirname, "../../js/core.js")); require(path.join(__dirname, "../../js/words.js"));
+const C = window.XMCore, W = window.WORDS, D = C.DAY, H = C.HOUR;
+const mem = {}; const st = { get: (k, d) => k in mem ? JSON.parse(mem[k]) : d, set: (k, v) => mem[k] = JSON.stringify(v) };
+mem.prog = JSON.stringify({ "w:还是": { b: 3, n: 4, t: 1, g: 2, due: 5 }, "s:你好": { b: 1, n: 1, t: 1, g: 0, due: 5 } });
+const R = C.Records(st);
+assert.equal(R.get("w:还是").st, 2); assert.equal(R.get("w:还是").b, 2);
+const items = W.map((w) => ({ key: "w:" + w.w }));
+const t0 = new Date(2027, 0, 4, 21, 0).getTime(); // 夜9時
+let p = C.plan(R, items, { now: t0 });
+assert.ok(p.review.find((x) => x.key === "w:还是")); assert.equal(p.fresh.length, 5);
+// 新しい語: 出会う→聞いて正解(わかる)→同じ日にもう一度正解しても進まない
+const k = p.fresh[0]; R.meet(k, t0);
+R.grade(k, 2, "hear", t0); assert.equal(R.get(k).st, 1); assert.equal(R.get(k).b, 1);
+R.grade(k, 2, "say", t0 + 10 * 60000); assert.equal(R.get(k).b, 1, "same day correct does not advance"); assert.equal(R.get(k).st, 2);
+assert.ok(!C.plan(R, items, { now: t0 + H }).review.find((x) => x.key === k), "correct word not shown again same day");
+// 1日後に正解→4日後、さらに正解→12日後（覚えた）
+R.grade(k, 2, "say", t0 + D); assert.equal(R.get(k).b, 2);
+R.grade(k, 2, "say", t0 + 5 * D); assert.equal(R.get(k).b, 3);
+const gap = R.get(k).due - (t0 + 5 * D); assert.ok(gap > 10.5 * D && gap < 13.5 * D, "12 days ±10%");
+// 間違えたら1段だけ戻り、翌日の午前4時以降に出る
+R.grade(k, 0, "say", t0 + 17 * D); assert.equal(R.get(k).b, 2); assert.equal(R.get(k).lapse, 1);
+assert.equal(new Date(R.get(k).due).getHours(), 4);
+assert.ok(R.get(k).due - (t0 + 17 * D) < D);
+// 夜中の1時は前の日として数える
+const late = new Date(2027, 0, 5, 1, 0).getTime();
+assert.equal(C.dayOf(late), C.dayOf(t0));
+// 会話で使えた → 1回分の正解、段階は「使えた」
+R.used(k, t0 + 18 * D); assert.equal(R.get(k).st, 3); assert.equal(R.get(k).b, 3);
+R.grade(k, 2, "say", t0 + 30 * D); R.grade(k, 2, "say", t0 + 70 * D); assert.equal(R.get(k).b, 5); assert.equal(R.get(k).due, Infinity);
+// 知っている語は列に入らない
+R.known(items[1].key, t0); assert.ok(!C.plan(R, items, { now: t0 + D }).fresh.includes(items[1].key));
+// 復習が多い日は新しい語句を減らし、復習は飛ばさない
+items.slice(10, 40).forEach((it) => { R.meet(it.key, t0); R.grade(it.key, 2, "hear", t0); });
+p = C.plan(R, items, { now: t0 + 2 * D });
+console.log("heavy day:", p.review.length, "reviews,", p.fresh.length, "new,", p.later, "later,", p.minutes, "min");
+assert.ok(p.review.length >= 30); assert.ok(p.fresh.length < 5);
+items.slice(40, 120).forEach((it) => { R.meet(it.key, t0); R.grade(it.key, 2, "hear", t0); });
+p = C.plan(R, items, { now: t0 + 2 * D });
+console.log("very heavy day:", p.review.length, "reviews,", p.fresh.length, "new,", p.later, "later,", p.minutes, "min");
+assert.equal(p.fresh.length, 0); assert.ok(p.minutes <= 15);
+// もう出さなくていい
+R.setOff(items[10].key, true); assert.ok(!C.plan(R, items, { now: t0 + 2 * D }).review.find((x) => x.key === items[10].key));
+console.log(C.tally(R, items));
+console.log(C.why(R.get("w:还是"), t0), "/", C.nextLabel(t0 + D, t0), C.nextLabel(t0 + 3 * D, t0), C.nextLabel(t0 + 20 * D, t0));
+const txt = C.prepText({ scene: { title: "初めての会食", setting: "取引先と" }, words: W.slice(0, 4) });
+assert.deepEqual(C.parseUsed(txt + "\n\n好的！\n熊猫:还是、的话、不存在", W.map((w) => w.w)), ["还是", "的话"]);
+assert.deepEqual(C.parseUsed("熊猫：なし", W.map((w) => w.w)), []);
 console.log("ok");
