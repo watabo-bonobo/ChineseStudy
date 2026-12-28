@@ -121,15 +121,18 @@
     function meetCard(w) { const x = P.find((y) => y.type === "guess" && y.w === w); return x ? { type: "guess", id: x.id, words: [w], target: w } : null; }
 
     /* 1回分を組み立てる
-     *  o.review: [{ w, why, n }]  o.fresh: [語]  o.hist  o.size: ひと話を除いた枚数  o.story: 選んだひと話の id
+     *  o.review: [{ w, why, n }]  o.fresh: [語]  o.hist  o.size: ひと話を除いた枚数の目安  o.story: 選んだひと話の id
      *  返り値: [{ type, id, v?, target?, words, why? } | { type:"choice", options:[card, card] } …, ひと話]  */
     function compose(o) {
       const hist = o.hist || { i: {}, w: {} }, size = o.size || 8, used = new Set();
       const take = (c) => { if (c) { used.add(c.id); if (c.line) used.add(c.line[0]); } return c; };
       const rev = (o.review || []).map((r) => { const c = take(pickForm(r.w, hist, { used, easy: (r.n || 0) <= 1 })); return c && Object.assign(c, { why: r.why, review: true }); }).filter(Boolean);
-      const fresh = (o.fresh || []).map((w) => take(meetCard(w) || pickForm(w, hist, { used, easy: true }))).filter(Boolean).map((c) => Object.assign(c, { fresh: true }));
-      const must = [];
-      for (let i = 0; i < Math.max(rev.length, fresh.length); i++) { if (rev[i]) must.push(rev[i]); if (fresh[i]) must.push(fresh[i]); }
+      // 新しい語: 見当をつけて出会い、少しあとに別の形で1回だけ思い出す（ここで初めて記録がつく）
+      const fresh = (o.fresh || []).flatMap((w) => {
+        const meet = take(meetCard(w)), check = take(pickForm(w, hist, { used, easy: true }));
+        return [meet && Object.assign(meet, { fresh: true }), check && Object.assign(check, meet ? { check: true } : { fresh: true })].filter(Boolean);
+      });
+      const must = rev.concat(fresh);
 
       // 残りの枠: 本人が2つから選ぶ（1回に3か所まで。多すぎると選ぶのが負担になる）。まだ出ていない種類を優先
       const count = {}; must.forEach((c) => { count[c.type] = (count[c.type] || 0) + 1; });
@@ -146,19 +149,24 @@
         if (best) { pool.splice(pool.indexOf(best), 1); count[best.type] = (count[best.type] || 0) + 1; }
         return best;
       };
-      const free = Math.max(1, size - must.length);
+      const free = Math.max(2, size - must.length);
       for (let i = 0; i < free; i++) { const a = next(null), b = a && i < 3 ? next(a.type) : null; if (a && b) picks.push({ type: "choice", options: [a, b] }); else if (a) picks.push(a); }
 
-      // 選ぶ場所を等間隔に入れ、同じ種類が続かないように並べる
-      const seq = must.slice(), gap = (must.length + 1) / picks.length;
-      picks.forEach((c, i) => seq.splice(Math.min(seq.length, Math.round(gap * (i + 1)) + i), 0, c));
-      const clash = (a, b) => a && b && a.type === b.type && a.type !== "choice";
-      const bad = (l) => l.reduce((n, c, k) => n + (clash(l[k - 1], c) ? 1 : 0), 0);
-      for (let pass = 0; pass < seq.length && bad(seq); pass++) {
-        let best = seq;
-        for (let i = 0; i < seq.length; i++) for (let j = i + 1; j < seq.length; j++) { const t = seq.slice(); [t[i], t[j]] = [t[j], t[i]]; if (bad(t) < bad(best)) best = t; }
-        if (best === seq) break;
-        seq.splice(0, seq.length, ...best);
+      // 並べ方: 同じ種類を続けない。出会いと思い出しは3枚以上あける。選ぶ場所は散らす。復習は前半に寄せる
+      const cost = (l) => l.reduce((n, c, k) => {
+        const p = l[k - 1];
+        if (p && p.type === c.type) n += c.type === "choice" ? 6 : 10;
+        if (c.type === "choice" && k === 0) n += 4;
+        if (c.review && k > l.length / 2) n += 1;
+        if (c.check) { const d = k - l.findIndex((x) => x.fresh && x.target === c.target); n += d < 0 ? 100 : d < 3 ? 6 : 0; }
+        return n;
+      }, 0);
+      const all = must.concat(picks);
+      let seq = shuffle(all), best = cost(seq);
+      for (let i = 0; i < 400 && best > 0; i++) {
+        const a = Math.floor(rng() * all.length), b = Math.floor(rng() * all.length), t = seq.slice();
+        t.splice(b, 0, t.splice(a, 1)[0]);
+        const c = cost(t); if (c <= best) { seq = t; best = c; }
       }
       const today = new Set(seq.flatMap((c) => c.words || []));
       const st = o.story ? BY.get(o.story) : stories(hist, today)[0];

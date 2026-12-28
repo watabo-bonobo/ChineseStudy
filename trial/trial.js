@@ -2,7 +2,6 @@
 {
   const A = window.TRIAL_AUDIO, C = window.XMCore, X = window.XMPractice, P = window.PRACTICE;
   const view = document.getElementById("view");
-  Object.assign(C.PARAMS, { gaps: [10 * C.MIN, 1 * C.DAY, 4 * C.DAY, 12 * C.DAY, 35 * C.DAY, 35 * C.DAY, 35 * C.DAY] });
   const words = window.WORDS.concat(window.PRACTICE_WORDS);
   const E = X.create({ practice: P, words, hasAudio: (z) => !!A[z] });
   const TONES = X.toneItems(window.WORDS, (z) => !!A[z]);
@@ -60,7 +59,7 @@
   function home() {
     stop(); S = null; window.scrollTo(0, 0);
     view.innerHTML = `<div class="home">${PANDA}<h1>新しい練習の試作</h1>
-      <p>単語とつなぎ言葉を、毎回ちがう形で練習します。1回は6分ほどで、最後に短い話を1つ聞いて終わりです。</p>
+      <p>単語とつなぎ言葉を、毎回ちがう形で練習します。1回は7分ほどで、最後に短い話を1つ聞いて終わりです。</p>
       <button class="btn" id="go">1回分をためす</button>
       <p class="muted small">終わったあと「数日後の回」もためせます。戻ってくる語が、前と違う形になるのを見てください。見た目は仮です。</p>
       <div><h2>1つずつためす</h2><p class="muted small">気になるものだけでもどうぞ。</p></div>
@@ -84,9 +83,9 @@
   const FRESH = ["难怪", "堵车", "随便", "马上", "着急", "打折", "放心", "热闹", "麻烦", "顺便", "生气", "小心", "汤", "厉害", "新闻", "打包"];
   function session(story) {
     const all = rec.all();
-    const plan = C.plan(rec, Object.keys(all).map((key) => ({ key })), { now: clock, reviewCap: 4 });
-    const fresh = [...new Set(story.words.filter((w) => FRESH.includes(w)).concat(shuffle(FRESH)))].filter((w) => !all[w]).slice(0, day ? 2 : 3);
-    const review = plan.review.map((r) => ({ w: r.key, why: all[r.key].n ? r.why : C.why({ n: 1, g: 2, t: all[r.key].t }, clock).split("に")[0] + "に出会った語。覚えているか確かめ", n: all[r.key].n }));
+    const plan = C.plan(rec, Object.keys(all).map((key) => ({ key })), { now: clock });
+    const fresh = [...new Set(story.words.filter((w) => FRESH.includes(w)).concat(shuffle(FRESH)))].filter((w) => !all[w]).slice(0, plan.review.length > 3 ? 1 : day ? 2 : 3);
+    const review = plan.review.map((r) => ({ w: r.key, why: r.why, n: all[r.key].n }));
     start(E.compose({ review, fresh, hist, size: 8, story: story.id }), {});
   }
 
@@ -111,7 +110,9 @@
   }
   function draw(c) {
     const item = E.item(c.id) || c;
-    const why = c.why ? `<p class="why">${zh(c.target)}　${esc(c.why)}${/ので$/.test(c.why) ? "、前と違う形で" : ""}。</p>` : c.retry ? `<p class="why">さっき迷った${zh(c.target)}を、別の文でもう一度だけ。</p>` : "";
+    // 語を聞き取る・思い出す練習では、理由の行に答えの語を出さない
+    const hide = ["cloze", "catch", "say"].includes(c.type);
+    const why = c.why ? `<p class="why">${hide ? "ここに入る語は、" : zh(c.target) + "　"}${esc(c.why)}${/ので$/.test(c.why) ? "、前と違う形で" : ""}。</p>` : c.retry ? `<p class="why">さっき迷った${hide ? "語" : zh(c.target)}を、別の文でもう一度だけ。</p>` : c.check ? `<p class="why">さっき出会った語が、1つ入っています。</p>` : "";
     body(`<div class="kind"><b>${E.TYPES[c.type].name}</b></div>${why}<div id="q" class="talk"></div><div id="after" class="note" aria-live="polite"></div><div class="tray" id="tray"></div>`);
     DRAW[c.type](item, c, (g) => finish(c, g));
   }
@@ -120,10 +121,10 @@
     const sk = E.TYPES[c.type].skill, key = c.target;
     if (!S.single) {
       E.seen(hist, c, clock);
-      if (c.fresh) rec.meet(key, clock), rec.all()[key].due = clock + C.DAY;
+      if (c.fresh) rec.meet(key, clock);
       if (key && sk && g != null) {
         rec.grade(key, g, sk, clock);
-        if (g === 0) { rec.all()[key].due = clock + C.DAY; if (!S.again.has(key) && S.i < S.list.length - 2) { const r = E.pickForm(key, hist, { used: new Set(S.list.map((x) => x.id).concat(S.list.flatMap((x) => (x.options || []).map((o) => o.id)))) }); S.again.add(key); if (r) S.list.splice(Math.min(S.i + 3, S.list.length - 1), 0, Object.assign(r, { retry: true })); } }
+        if (g === 0) { if (!S.again.has(key) && S.i < S.list.length - 2) { const r = E.pickForm(key, hist, { easy: true, used: new Set(S.list.map((x) => x.id).concat(S.list.flatMap((x) => (x.options || []).map((o) => o.id)))) }); S.again.add(key); if (r) S.list.splice(Math.min(S.i + 3, S.list.length - 1), 0, Object.assign(r, { retry: true })); } }
       }
       (c.words || []).forEach((w) => S.met.set(w, true));
     }
@@ -282,7 +283,7 @@
     stop(); const all = rec.all(), list = Object.keys(all).filter((w) => S.met.has(w));
     window.scrollTo(0, 0);
     view.innerHTML = `<div class="home">${PANDA}<h1>今日はここまで</h1><p>${day ? "戻ってきた語は、前と違う形で出ました。" : "同じ語が次に出る時は、別の文、別の練習になります。"}</p>
-      <div><h2>今日の語と、次に会う日</h2><div class="wl">${list.map((w) => `<div data-w="${esc(w)}"><span>${zh(w)} <span class="py">${esc((E.word(w) || {}).py)}</span></span><button class="link">もう出さなくていい</button><span class="muted small">${all[w].off ? "" : esc(C.nextLabel(all[w].due, clock)) + "ごろ"}</span></div>`).join("")}</div></div>
+      <div><h2>今日の語と、次に会う日</h2><div class="wl">${list.map((w) => `<div data-w="${esc(w)}"><span>${zh(w)} <span class="py">${esc((E.word(w) || {}).py)}</span></span><button class="link">もう出さなくていい</button><span class="muted small">${all[w].off ? "" : esc(C.nextLabel(all[w].due, clock)) + (/日$/.test(C.nextLabel(all[w].due, clock)) ? "ごろ" : "")}</span></div>`).join("")}</div></div>
       <button class="btn" id="nx">数日後の回をためす</button><button class="link" id="b">一覧に戻る</button></div>`;
     $$(".wl .link").forEach((b) => { b.onclick = () => { const r = b.closest("[data-w]"), w = r.dataset.w, off = !all[w].off; rec.setOff(w, off); r.classList.toggle("off", off); b.textContent = off ? "やっぱり出す" : "もう出さなくていい"; }; });
     $("#b").onclick = home; $("#nx").onclick = () => { clock += 4 * C.DAY; day++; topic(); };
