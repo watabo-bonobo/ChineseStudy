@@ -32,6 +32,13 @@ for (let day = 0; day < 300; day++) {
 console.log("同じ種類が続いた回数（1800回中）", global.clash || 0);
 assert((global.clash || 0) < 36);
 
+// 毎日使っても、ひと話は全部聞き終わるまで戻ってこない
+{
+  const hist = { i: {}, w: {} }, all = PRACTICE.filter((x) => x.type === "story").length, heard = [];
+  for (let d = 0; d < all; d++) { const list = E.compose({ review: [], fresh: ["随便"], hist, size: 7 }); list.forEach((c) => E.seen(hist, c.type === "choice" ? c.options[0] : c, d + 1)); heard.push(list[list.length - 1].id); }
+  assert.strictEqual(new Set(heard).size, all); assert(all >= 30, "ひと話は1か月分");
+}
+
 // 聞こえた語の問題: 選択肢が文に入っていない、近い意味の語が並ばない
 let n = 0;
 words.forEach((w) => E.clozes(w.w).forEach((c) => {

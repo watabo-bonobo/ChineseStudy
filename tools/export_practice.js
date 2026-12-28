@@ -4,8 +4,9 @@
 const fs = require("fs"), path = require("path");
 const { PRACTICE, NEW_WORDS } = require("../js/practice-data.js");
 global.window = {};
-require("../js/words.js"); require("../js/audio-index.js");
-const known = new Set(window.WORDS.map((w) => w.w).concat(NEW_WORDS.map((w) => w.w)));
+require("../js/words.js"); require("../js/lexicon.js"); require("../js/audio-index.js");
+// 語は表記（w）か、同じ字で意味の違う語なら語彙表の id（才#やっと など）で書く
+const known = new Set(window.WORDS.concat(NEW_WORDS, window.LEX).flatMap((w) => [w.w, w.id]));
 const errs = [], out = new Map();
 const bare = (s) => s.replace(/[^\u3400-\u9fff]/g, "");
 const line = (l, role, id) => {

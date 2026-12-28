@@ -61,6 +61,7 @@
       if (x.type === "next") x.ways.forEach((v) => put([v.head[0] + v.end[0], v.head[1] + " " + v.end[1], v.ja]));
       if (x.type === "stance") { put(x.a.line); put(x.b.line); }
       if (x.type === "trim") put(x.long);
+      if (x.type === "grow") put(x.steps[x.steps.length - 1].line);
       if (x.type === "reply") x.r.filter((r) => r.ok).forEach((r) => { put(r.line); put(r.back); });
       if (x.type === "table") x.orders.forEach((o) => put(o.line));
     });
@@ -114,7 +115,8 @@
       c = shuffle(c).sort((a, b) => (hist.i[uid(a)] || 0) - (hist.i[uid(b)] || 0));
       // 見ていない問題どうしなら、出番の少ない種類を先に
       const t0 = c.length ? (hist.i[uid(c[0])] || 0) : 0, top = c.filter((x) => (hist.i[uid(x)] || 0) === t0);
-      const kinds = [...new Set(top.map((x) => x.type))];
+      // 専用の練習（続きはどっち・本音はどっち など）は、どの語にも作れる3つの形より3倍出やすくする
+      const kinds = [...new Set(top.map((x) => x.type))].flatMap((t) => (GENERIC.includes(t) ? [t] : [t, t, t]));
       const kind = kinds[Math.floor(rng() * kinds.length)];
       return top.find((x) => x.type === kind) || null;
     }
