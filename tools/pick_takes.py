@@ -13,6 +13,7 @@ ap.add_argument("--lines", required=True)
 ap.add_argument("--takes", nargs="+", required=True, help="make_audio の --work に使ったフォルダ（中の mp3/ を見る）")
 ap.add_argument("--cache", default="work/zipvoice/mp3")
 ap.add_argument("--dry", action="store_true")
+ap.add_argument("--tail", type=float, default=-12, help="終わりがこれより大きい (dB) と音量の下げを足す。候補なし（--takes に空のフォルダ）でかけるだけにも使える")
 a = ap.parse_args()
 SR = 16000
 key = lambda zh: hashlib.sha1(zh.encode()).hexdigest()[:10]
@@ -94,7 +95,7 @@ for ln in lines:
     # どの候補も短いままなら、少しだけ伸ばす（0.8倍まで）
     need = 0.30 if len(tn) == 1 else 0.25 * len(tn)
     tempo = max(0.8, best_s[3] / need) if best_s[3] < need else 1.0
-    soft = best_s[2] > -12 or tempo < 1
+    soft = best_s[2] > a.tail or tempo < 1
     print(f"{zh}\t今 {now[1:]}\t選んだ {best_s[1:]}{' +下げ' if soft else ''}{' 伸ばす%.2f' % tempo if tempo < 1 else ''}\t{'（今のまま）' if best.startswith(a.cache) else os.path.basename(os.path.dirname(os.path.dirname(best)))}")
     if a.dry: continue
     dst = os.path.join(a.cache, key(zh) + ".mp3")
