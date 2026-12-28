@@ -130,19 +130,20 @@ except ImportError:
 def zv_align(chars, sylls):
     """ZipVoice was trained on pypinyin labels, which rarely mark neutral tones (先生 xian1 sheng1, 试试 shi4 shi4).
     Feeding the script's neutral tones made it slur those syllables, so keep the script's syllable (that fixes
-    polyphones) but take pypinyin's tone wherever both agree on the syllable itself."""
+    polyphones) and take pypinyin's tone only for neutral tones and for 一/不, whose written tone is the sandhi form.
+    Everywhere else the script's tone wins: 教 jiāo/jiào, 干杯 gān/gàn, 数 shǔ/shù, 只 zhī/zhǐ differ in tone alone."""
     if lazy_pinyin is None or a.zv_script_tones:
         return sylls
     pp = lazy_pinyin(chars, style=Style.TONE3, neutral_tone_with_five=True)
     if len(pp) != len(sylls):
         return sylls
     out = []
-    for (b, t), q in zip(sylls, pp):
+    for c, (b, t), q in zip(chars, sylls, pp):
         qb, qt = (q[:-1], int(q[-1])) if q[-1:].isdigit() else (q, 5)
         if b == "R":
             out.append(("er", qt) if qb == "er" else (b, t))
         else:
-            out.append((b, qt) if qb == b else (b, t))
+            out.append((b, qt) if qb == b and (not t or t == 5 or qt == 5 or c in "一不") else (b, t))
     return out
 
 def zv_tokens(sylls):
