@@ -43,6 +43,18 @@ console.log("very heavy day:", p.review.length, "reviews,", p.fresh.length, "new
 assert.equal(p.fresh.length, 0); assert.ok(p.minutes <= 15);
 // もう出さなくていい
 R.setOff(items[10].key, true); assert.ok(!C.plan(R, items, { now: t0 + 2 * D }).review.find((x) => x.key === items[10].key));
+// 間違えた日に言い直して正解しても、箱と次の日は変わらない（35日の確認で間違え→1分後に正解）
+{ const q = "w:" + W[300].w; R.meet(q, t0); [0, 1, 5, 17].forEach((d) => R.grade(q, 2, "say", t0 + d * D));
+  assert.equal(R.get(q).b, 4); const tm = t0 + 60 * D; R.grade(q, 0, "say", tm); assert.equal(R.get(q).b, 3);
+  R.grade(q, 2, "say", tm + 60000); assert.equal(R.get(q).b, 3); assert.ok(R.get(q).due - tm < D, "still tomorrow");
+  R.grade(q, 0, "say", tm + 120000); assert.equal(R.get(q).b, 3, "only one step back per day");
+  R.grade(q, 2, "say", tm + D); assert.equal(R.get(q).b, 4, "next day correct advances"); }
+// 知っている語を後で間違えたら、また出る
+{ const q = "w:" + W[301].w; R.known(q, t0); R.grade(q, 0, "hear", t0 + D); assert.ok(!R.get(q).known);
+  assert.ok(C.plan(R, items, { now: t0 + 2 * D, minutes: 999 }).review.find((x) => x.key === q)); }
+// 午前0〜4時の練習でも、翌日は「明日」。終わった語は「もう出ません」
+{ const night = new Date(2027, 0, 5, 1, 30).getTime(); assert.equal(C.nextLabel(C.nextDay(night), night), "明日");
+  assert.equal(C.nextLabel(C.NEVER, night), "もう出ません"); }
 // 保存して読み直しても「もう出さない」「知っている」語は戻らない
 const R2 = C.Records(st);
 const p2 = C.plan(R2, items, { now: t0 + 400 * D });

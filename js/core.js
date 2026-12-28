@@ -58,7 +58,8 @@
       t = t || now();
       const r = rec[k] || meet(k, t);
       const lv = SKILL[skill] == null ? 1 : SKILL[skill];
-      const sameDay = r.ok && dayOf(r.ok) === dayOf(t);
+      // その日にもう正解した語、またはその日に間違えた語は、正解しても箱と次の日を変えない
+      const sameDay = (r.ok && dayOf(r.ok) === dayOf(t)) || (r.miss && dayOf(r.miss) === dayOf(t));
       r.n = (r.n || 0) + 1; r.g = g; r.t = t;
       if (g === 2) {
         if (lv > (r.st || 0)) r.st = lv;
@@ -68,8 +69,12 @@
           r.due = r.b >= PARAMS.doneBox ? NEVER : dayStart(t, jitterDays(PARAMS.gaps[r.b] / DAY, k));
         }
       } else {
-        if (g === 0 && (r.b || 0) >= PARAMS.learnedBox) r.lapse = (r.lapse || 0) + 1;
-        if (g === 0) r.b = Math.max(0, (r.b || 0) - 1);
+        const firstMiss = !(r.miss && dayOf(r.miss) === dayOf(t));
+        if (g === 0 && firstMiss) {
+          if ((r.b || 0) >= PARAMS.learnedBox) r.lapse = (r.lapse || 0) + 1;
+          r.b = Math.max(0, (r.b || 0) - 1);   // 1日に何度間違えても1段だけ
+        }
+        r.miss = t; delete r.known;
         r.due = nextDay(t);
       }
       save(); return r;
@@ -143,12 +148,12 @@
   /* ---------------- 次の日 ---------------- */
   function nextLabel(due, t) {
     t = t || now();
-    const d0 = new Date(t); d0.setHours(0, 0, 0, 0);
-    const days = Math.floor((due - d0.getTime()) / DAY);
+    if (due == null || due >= NEVER) return "もう出ません";
+    const days = Math.round((dayStart(due) - dayStart(t)) / DAY); // 夏時間でもずれないよう丸める
     if (days <= 0) return "今日";
     if (days === 1) return "明日";
     if (days < 7) return days + "日後";
-    const dt = new Date(due);
+    const dt = new Date(due - 4 * HOUR);
     return (dt.getMonth() + 1) + "月" + dt.getDate() + "日";
   }
 
