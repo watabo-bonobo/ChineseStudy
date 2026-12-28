@@ -316,7 +316,8 @@ redo = set(l.strip() for l in open(a.redo, encoding="utf8")) if a.redo else set(
 # ZipVoice: remember which tokens each mp3 was made from, so a pronunciation change re-renders exactly the affected lines
 SIGF = os.path.join(W, "tokens.json")
 SIGS = json.load(open(SIGF, encoding="utf8")) if os.path.exists(SIGF) else {}
-sig = lambda ln: " | ".join(ln.get("_zv", [])) if a.engine == "zipvoice" else ""
+# 見出し語は「。」を付けて読ませる（付けないと1音節の語が0.3秒ほどで、声調の終わりが切れる）。印を変えて、前の録音は作り直す
+sig = lambda ln: (" | ".join(ln.get("_zv", [])) + (" |w." if ln.get("role") == "word" else "")) if a.engine == "zipvoice" else ""
 if a.engine == "zipvoice":
     for ln in lines:   # mp3s made before this record existed used the script's tones as written
         if keyof(ln["zh"]) not in SIGS and os.path.exists(os.path.join(MP3, keyof(ln["zh"]) + ".mp3")):
@@ -336,6 +337,8 @@ for i, ln in enumerate(lines):
     if os.path.exists(mp3) and zh not in redo and SIGS.get(keyof(zh), sig(ln)) == sig(ln):
         continue
     text = re.sub(r"[《》“”]", "", zh).replace("……", "，").replace("…", "，")
+    if a.engine == "zipvoice" and ln.get("role") == "word" and not re.search(r"[。！？!?]$", text):
+        text = text.rstrip("，,") + "。"
     samples, srate = synth(text, ln.get("role"))
     wav = os.path.join(W, f"tmp{k_sh}.wav")
     sf.write(wav, samples, samplerate=srate, subtype="PCM_16")
