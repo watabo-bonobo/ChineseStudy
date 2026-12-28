@@ -92,7 +92,9 @@
     function clozes(w) {
       const e = W.get(w); if (!e || parts(w).length > 2) return [];
       const seen = new Set(), out = [];
-      LINES.concat((e.ex || []).filter(Array.isArray)).forEach((l) => {
+      // 1字の語は、文字の一致だけだと別の語の一部（特别の别、马上の马）を拾うので、その語を受け持つ練習の文と、その語の例文だけ
+      const lines = w.length === 1 ? LINES.filter((l) => (BY.get(l[3]).words || []).includes(w)) : LINES;
+      lines.concat((e.ex || []).filter(Array.isArray)).forEach((l) => {
         if (seen.has(l[0]) || !hasAudio(l[0]) || skipEx.has(w + "|" + l[0]) || l[0].length < 6) return;
         const at = spans(l[0], w); if (!at) return;
         seen.add(l[0]); out.push({ type: "cloze", id: "cloze:" + w + ":" + l[0], words: [w], target: w, line: l, at });
