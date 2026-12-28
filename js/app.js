@@ -9,7 +9,11 @@
   "use strict";
 
   const SCENES = window.SCENES || [];
-  const AUDIO = window.AUDIO || {};
+  const AUDIO = window.AUDIO || {}, AUDIO_VER = window.AUDIO_VER || {};
+  const IN_CLAUDE = !!(window.claude && typeof window.claude.use === "function");
+  const CLAUDE_URL = "https://claude.ai/artifact/6dhckqEsKmmiKbDQCM89AC";
+  // web fonts load in the background: where Google Fonts is slow or blocked, the system fonts are used at once
+  (() => { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Noto+Sans+SC:wght@400;500;700&family=Noto+Sans:wght@400;500&family=Noto+Serif+SC:wght@700;900&display=swap"; document.head.appendChild(l); })();
   const view = document.getElementById("view");
   const now = () => Date.now();
   const DAY = 86400000;
@@ -25,6 +29,8 @@
   const saveSettings = () => store.set("settings", settings);
 
   /* =============== helpers =============== */
+  const b64 = (u8) => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+  const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   // Japanese explanation that quotes Chinese in 「」: show the quoted Chinese with simplified-Chinese glyphs
   const jaHtml = (s) => esc(s).replace(/「([^「」ぁ-ゖァ-ヺー]*[\u3400-\u9fff][^「」ぁ-ゖァ-ヺー]*)」/g, '「<span lang="zh-CN">$1</span>」');
@@ -200,12 +206,13 @@
   function loadBundle(name) {
     if (bundles.has(name)) return Promise.resolve(bundles.get(name));
     if (!loading.has(name)) {
-      loading.set(name, fetch("audio/" + name + ".mp3").then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+      loading.set(name, fetch(audioUrl(name)).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
         .then((buf) => { bundles.set(name, buf); loading.delete(name); return buf; })
         .catch((e) => { loading.delete(name); throw e; }));
     }
     return loading.get(name);
   }
+  const audioUrl = (name) => "audio/" + name + ".mp3" + (AUDIO_VER[name] ? "?v=" + AUDIO_VER[name] : "");
   function prefetch(zhs) { new Set(zhs.filter(hasAudio).map((zh) => AUDIO[zh][0])).forEach((n) => loadBundle(n).catch(() => {})); }
   function urlNow(zh) { // synchronous when the file is already loaded (keeps iOS happy)
     if (urls.has(zh)) return urls.get(zh);
@@ -1011,7 +1018,7 @@
           <select id="ai-scene"><option value="free" ${this.sceneId === "free" ? "selected" : ""}>自由な雑談（飲み会）</option>
           ${SCENES.map((s) => `<option value="${s.id}" ${this.sceneId === s.id ? "selected" : ""}>${esc(s.mark)}　${esc(s.title)}</option>`).join("")}</select></label>
           <button class="btn" data-act="restart" style="align-self:flex-end" ${off || checking ? "disabled" : ""}>${this.turns.length ? "最初から" : "始める"}</button></div>
-        ${off ? `<div class="notice">AI会話は、このアプリをClaudeのページとして開いたときだけ使えます。</div>` : ""}
+        ${off ? `<div class="notice">AI会話は、Claudeにログインして開いたときだけ使えます。<a href="${CLAUDE_URL}" target="_blank" rel="noopener">Claude版の熊猫を開く</a></div>` : ""}
         ${checking ? `<div class="small muted">AI会話が使えるか確認しています…</div>` : ""}
         <div class="log">${this.turns.map((x) => x.who === "ai" ? this.aiHtml(x.d) : this.meHtml(x)).join("")}
           ${this.busy ? `<div class="msg p"><div class="bubble typing">考えています…</div></div>` : ""}${this.err ? `<div class="err">${esc(this.err)}</div>` : ""}</div>
@@ -1065,7 +1072,8 @@
       const seg = (key, opts) => `<span class="c seg">${opts.map(([v, l]) => `<button data-act="set" data-k="${key}" data-v="${v}" aria-pressed="${String(settings[key]) === String(v)}">${l}</button>`).join("")}</span>`;
       view.innerHTML = `<h1 class="page-h">設定</h1>
         <div class="prefs">
-          <div class="pref"><span>話す練習のしかた</span><span class="d">日本語を見て中国語にする／台本にとらわれず自由に返してAIが流れで判定する（Claudeのページで開いたとき）／中国語を見て読む。</span>${seg("style", [["challenge", "日本語→中国語"], ["free", "自由に返す"], ["read", "中国語を読む"]])}</div>
+          <div class="pref"><span>話す練習のしかた</span><span class="d">日本語を見て中国語にする／台本にとらわれず自由に返してAIが流れで判定する（Claude版のみ）／中国語を見て読む。</span>${seg("style", [["challenge", "日本語→中国語"], ["free", "自由に返す"], ["read", "中国語を読む"]])}
+            ${settings.style === "free" && AI.sample === null ? `<span class="d warn-d">このページではAIの判定が使えないため、「日本語→中国語」で練習します。</span>` : ""}</div>
           <div class="pref"><span>相手のセリフの文字</span><span class="d">「聞いてから」にすると、音声が終わるまで文字を隠します。</span>${seg("subs", [["show", "すぐ表示"], ["after", "聞いてから"]])}</div>
           <div class="pref"><span>ピンイン</span><span class="d">オフにすると、漢字と音だけで練習できます。</span>${seg("pinyin", [["true", "表示"], ["false", "隠す"]])}</div>
           <div class="pref"><span>相手のセリフの訳</span><span class="d">隠していても、吹き出しの「訳」でいつでも見られます。</span>${seg("ja", [["true", "表示"], ["false", "隠す"]])}</div>
@@ -1074,21 +1082,74 @@
         <div class="about">
           <div><b>音声</b>：場面・単語の文は、すべて録音済みの中国語音声で再生します（相手は男性、あなたの文と単語は女性の声）。AIの返事は${claudeTts ? "Claudeの音声" : zhVoice ? "端末の中国語音声（" + esc(zhVoice.name) + "）" : "端末に中国語の音声がないため文字だけ"}になります。</div>
           <div><b>マイク</b>：${Mic.available() ? "使えます。初回は許可を求められます。" : "この端末・画面では使えません。声に出してから「答えを見る」で確認してください。"}</div>
-          <div><b>記録</b>：練習の記録はこの端末のブラウザに保存されます。</div>
+          <div><b>記録</b>：練習の記録はこのブラウザの中に保存されます。Claude版とログインなし版、ブラウザとホーム画面のアイコンでは記録が別々なので、移すときは下の「記録を移す」を使ってください。</div>
           <div class="row">${playBtn("今天真的很开心，下次我们再约！", "音声を試す")}<button class="btn ghost" data-act="reset">記録を消す</button></div>
           <div id="reset-box"></div>
-        </div>`;
+        </div>
+        ${!IN_CLAUDE && "serviceWorker" in navigator ? `<h2 class="sec-h">オフラインで使う</h2>
+        <div class="about">
+          <div>開いた場面の音声は自動で端末に保存されます。全部の音声（約35MB）を先に保存しておくと、電波が弱い場所でも全場面を練習できます。</div>
+          <div class="row"><button class="btn" data-act="offline">${I.play}全部の音声を保存する</button></div><div id="offline-box" class="small muted" role="status"></div>
+        </div>` : ""}
+        <h2 class="sec-h">記録を移す</h2>
+        <div class="about">
+          <div>移す前の画面で「記録を書き出す」を押し、出てきた文字をコピーして、移した先の画面の「読み込む」に貼り付けます。両方で練習していた文は、あとで練習した方の記録が残ります。</div>
+          <div class="row"><button class="btn" data-act="export">記録を書き出す</button><button class="btn ghost" data-act="import-open">読み込む</button></div>
+          <div id="xfer-box"></div>
+        </div>
+        ${IN_CLAUDE ? "" : `<p class="small muted" style="margin-top:18px">AIの判定とAI会話は<a href="${CLAUDE_URL}" target="_blank" rel="noopener">Claude版</a>で使えます。</p>`}`;
     },
     act(a, el) {
       if (a === "set") { const k = el.getAttribute("data-k"); let v = el.getAttribute("data-v"); if (v === "true" || v === "false") v = v === "true"; else if (k === "rate") v = parseFloat(v); settings[k] = v; saveSettings(); return this.render(); }
       if (a === "reset") { document.getElementById("reset-box").innerHTML = `<div class="notice">練習の記録（言えた・復習の予定）をすべて消します。<div class="row" style="margin-top:8px"><button class="btn" data-act="reset-yes">消す</button><button class="btn ghost" data-act="reset-no">やめる</button></div></div>`; return; }
       if (a === "reset-yes") { Object.keys(prog).forEach((k) => delete prog[k]); saveProg(); document.getElementById("reset-box").innerHTML = `<div class="small">記録を消しました。</div>`; return; }
       if (a === "reset-no") document.getElementById("reset-box").innerHTML = "";
+      if (a === "export") return this.exportRec();
+      if (a === "copy") { const t = document.getElementById("xfer-code"); t.select(); (navigator.clipboard ? navigator.clipboard.writeText(t.value) : Promise.reject()).then(() => toast("コピーしました。"), () => { try { document.execCommand("copy"); toast("コピーしました。"); } catch (e) { toast("文字を長押ししてコピーしてください。"); } }); return; }
+      if (a === "import-open") { document.getElementById("xfer-box").innerHTML = `<label class="field" for="xfer-in">書き出した文字を貼り付けてください</label><textarea id="xfer-in" class="xfer" rows="4" autocomplete="off" spellcheck="false"></textarea><div class="row"><button class="btn primary" data-act="import">読み込む</button></div><div id="xfer-msg" class="small" role="status"></div>`; return; }
+      if (a === "import") return this.importRec(document.getElementById("xfer-in").value);
+      if (a === "offline") return this.saveAllAudio(el);
+    },
+    async exportRec() {
+      const data = JSON.stringify({ v: 1, prog, settings });
+      let code = "XM1:" + b64(new TextEncoder().encode(data));
+      if (window.CompressionStream) try { code = "XM1z:" + b64(new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer())); } catch (e) { /* keep plain */ }
+      const n = Object.keys(prog).length;
+      document.getElementById("xfer-box").innerHTML = `<div class="small">${n}件の記録です。全部コピーして、移す先で「読み込む」に貼り付けてください。</div><textarea id="xfer-code" class="xfer" rows="4" readonly>${esc(code)}</textarea><div class="row"><button class="btn" data-act="copy">コピーする</button></div>`;
+    },
+    async importRec(code) {
+      const msg = (t) => { document.getElementById("xfer-msg").textContent = t; };
+      code = String(code || "").replace(/\s+/g, "");
+      try {
+        const m = code.match(/^XM1(z?):(.+)$/); if (!m) throw 0;
+        let bytes = unb64(m[2]);
+        if (m[1]) bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+        const d = JSON.parse(new TextDecoder().decode(bytes));
+        if (!d || typeof d.prog !== "object") throw 0;
+        let added = 0;
+        for (const [k, v] of Object.entries(d.prog)) { if (v && (!prog[k] || (v.t || 0) > (prog[k].t || 0))) { prog[k] = v; added++; } }
+        saveProg();
+        msg(`読み込みました（${added}件を更新）。`);
+      } catch (e) { msg("読み込めませんでした。書き出した文字を、最初から最後まで全部貼り付けてください。"); }
+    },
+    async saveAllAudio(el) {
+      const box = document.getElementById("offline-box"), names = [...new Set(Object.values(AUDIO).map((x) => x[0]))];
+      el.disabled = true; if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+      let done = 0, bad = 0;
+      for (const n of names) {
+        try { const r = await fetch(audioUrl(n)); if (!r.ok) throw 0; await r.arrayBuffer(); } catch (e) { bad++; }
+        done++; box.textContent = `保存中… ${done} / ${names.length}`;
+      }
+      box.textContent = bad ? `${names.length - bad}件を保存しました。${bad}件は保存できなかったので、電波のよい場所でもう一度押してください。` : "全部の音声を保存しました。電波がなくても練習できます。";
+      el.disabled = false;
     }
   };
 
   /* =============== Claude page abilities (only inside Claude) =============== */
-  if (window.claude && typeof window.claude.use === "function") {
+  if (!IN_CLAUDE && "serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  }
+  if (IN_CLAUDE) {
     Mic.SR = null; // inside Claude the frame has no direct microphone; dictation is used instead
     window.claude.use("sample").then((s) => { AI.sample = s || null; if (location.hash === "#ai") AI.render(); }).catch(() => { AI.sample = null; });
     window.claude.use("dictation").then((d) => { if (d) Mic.attachDictation(d); }).catch(() => {});

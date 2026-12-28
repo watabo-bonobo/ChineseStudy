@@ -375,3 +375,9 @@ select, textarea { width: 100%; border: 1px solid var(--line); background: var(-
 .free-res .comment { margin: 0; font-size: 15px; }
 .better { padding: 12px 14px; border-radius: 14px; background: var(--accent-soft); display: grid; gap: 2px; }
 .better .row { margin-top: 6px; }
+
+/* ---------- record transfer / offline (login-free version) ---------- */
+.xfer { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--ink); font: 12px/1.4 ui-monospace, Menlo, monospace; word-break: break-all; resize: vertical; }
+.warn-d { color: var(--warn) !important; }
+#xfer-box { display: grid; gap: 8px; }
+.notice a { color: var(--accent); font-weight: 700; margin-left: 4px; }

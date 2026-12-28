@@ -229,6 +229,9 @@ if a.bundle:
         w.write("/* 録音済み音声。文 → [audio/のファイル名, 開始バイト, 長さ]。tools/make_audio.py --bundle が自動生成します。 */\nwindow.AUDIO = ")
         json.dump(index, w, ensure_ascii=False, separators=(",", ":"))
         w.write(";\n")
+        # content version per bundle: the offline copy (service worker) must never pair a new index with an old file
+        ver = {n: hashlib.sha1(open(os.path.join(a.out, n + ".mp3"), "rb").read()).hexdigest()[:8] for n in groups}
+        w.write("window.AUDIO_VER = "); json.dump(ver, w, separators=(",", ":")); w.write(";\n")
     sizes = sum(os.path.getsize(os.path.join(a.out, n + ".mp3")) for n in groups)
     print(f"{len(groups)} ファイル / {len(index)} 文 / {sizes / 1e6:.1f} MB")
     if missing:
