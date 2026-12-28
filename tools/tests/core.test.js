@@ -34,11 +34,11 @@ R.grade(k, 2, "say", t0 + 30 * D); R.grade(k, 2, "say", t0 + 70 * D); assert.equ
 R.known("w:" + W[302].w, t0); assert.ok(!C.plan(R, items, { now: t0 + D }).fresh.includes("w:" + W[302].w));
 assert.ok(!C.plan(R, items, { now: t0 + 20 * D, minutes: 999 }).review.find((x) => x.key === "w:" + W[302].w));
 assert.ok(C.plan(R, items, { now: t0 + 36 * D, minutes: 999 }).review.find((x) => x.key === "w:" + W[302].w));
-// 復習が多い日は新しい語句を減らし、復習は飛ばさない
+// 復習が多い日は1回15問まで（残りは次の日）、新しい語句を減らす
 items.slice(10, 40).forEach((it) => { R.meet(it.key, t0); R.grade(it.key, 2, "hear", t0); });
 p = C.plan(R, items, { now: t0 + 2 * D });
 console.log("heavy day:", p.review.length, "reviews,", p.fresh.length, "new,", p.later, "later,", p.minutes, "min");
-assert.ok(p.review.length >= 30); assert.ok(p.fresh.length < 5);
+assert.equal(p.review.length, 15); assert.ok(p.later >= 15); assert.ok(p.fresh.length < 5 && p.fresh.length > 0);
 items.slice(40, 120).forEach((it) => { R.meet(it.key, t0); R.grade(it.key, 2, "hear", t0); });
 p = C.plan(R, items, { now: t0 + 2 * D });
 console.log("very heavy day:", p.review.length, "reviews,", p.fresh.length, "new,", p.later, "later,", p.minutes, "min");
@@ -67,7 +67,7 @@ const mem3 = {}; const st3 = { get: (q, d) => q in mem3 ? JSON.parse(mem3[q]) : 
 const R3 = C.Records(st3); const its = items.slice(0, 500);
 its.forEach((it) => { R3.meet(it.key, t0); R3.grade(it.key, 2, "hear", t0); });
 assert.ok(its.every((it) => R3.get(it.key).due <= t0 + D), "all tomorrow words due next evening");
-assert.equal(C.plan(R3, its, { now: t0 + D, minutes: 999 }).review.length, 500);
+assert.equal(C.plan(R3, its, { now: t0 + D }).review.length + C.plan(R3, its, { now: t0 + D }).later, 500);
 console.log(C.tally(R, items));
 console.log(C.why(R.get("w:还是"), t0), "/", C.nextLabel(t0 + D, t0), C.nextLabel(t0 + 3 * D, t0), C.nextLabel(t0 + 20 * D, t0));
 const txt = C.prepText({ scene: { title: "初めての会食", setting: "取引先と" }, words: W.slice(0, 4) });

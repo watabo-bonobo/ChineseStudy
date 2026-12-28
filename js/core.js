@@ -14,6 +14,7 @@
     newPerSession: 5,     // 1回に初めて出す語句の数
     reviewSec: 300,       // 復習にかける時間の目安（5分）
     secPerReview: 20,     // 復習1問の見積もり
+    maxReview: 15,        // 1回の復習の上限（5分）。休んだ後もたまった分を一度に出さず、残りは次の日へ
     secPerNew: 120,       // 新しい語句1つの見積もり（音→意味→漢字→例文）
     // 正解したときの次の間隔。b=1 で1日後、2で4日後、3で12日後（ここで「覚えた」）、4で35日後の確認、5で終わり
     gaps: [0, 1 * DAY, 4 * DAY, 12 * DAY, 35 * DAY],
@@ -171,14 +172,17 @@
       return r && !r.off && (r.b || 0) < opt.doneBox && r.n > 0 && r.due != null && r.due <= t && !(r.ok && dayOf(r.ok) === today && r.g === 2);
     }).sort((a, b) => ((rec[a.key].g === 0) ? -1 : 0) - ((rec[b.key].g === 0) ? -1 : 0) || rec[a.key].due - rec[b.key].due);
     const budget = opt.minutes * 60;
-    const maxReview = Math.floor(budget / opt.secPerReview);
+    const maxReview = Math.min(opt.maxReview, Math.floor(budget / opt.secPerReview));
     const review = due.slice(0, maxReview).map((it) => ({ key: it.key, why: why(rec[it.key], t) }));
+    const later = due.length - review.length;
     const reviewTime = review.length * opt.secPerReview;
     const over = Math.max(0, reviewTime - opt.reviewSec);
-    const room = Math.max(0, Math.min(opt.newPerSession, Math.floor((budget - opt.reviewSec - over) / opt.secPerNew)));
+    let room = Math.max(0, Math.min(opt.newPerSession, Math.floor((budget - opt.reviewSec - over) / opt.secPerNew)));
+    // 復習が次の日へ回っている間は、新しい語句を減らす（たまった分が先。たまりが多い日は新しい語句なし）
+    if (later > 0) room = Math.max(later > 30 ? 0 : Math.min(1, room), room - Math.ceil(later / 5));
     // 出会っただけで練習していない語句（meet だけ）も「新しい語句」として扱う
     const fresh = items.filter((it) => !seen.has(it.key) || (rec[it.key].n === 0 && !rec[it.key].known && !rec[it.key].off)).slice(0, room).map((it) => it.key);
-    return { review, fresh, later: due.length - review.length,
+    return { review, fresh, later,
       minutes: Math.round((reviewTime + fresh.length * opt.secPerNew) / 60) };
   }
 
