@@ -52,3 +52,15 @@ console.log("聞こえた語の問題", n, "件。復習の形がない語", non
 const tones = X.toneItems(window.WORDS, (w) => window.AUDIO[w]);
 tones.forEach((t) => t.foils.forEach((f) => assert.notDeepStrictEqual(f, t.tones)));
 console.log("音の形", tones.length, "語。OK");
+
+// まちがい探し・どちらの声: 替えた語は1か所（2つで1組の語は両方）で、もとの文と必ず違う。画面がない時は出さない
+{
+  assert(!E.forms("不过").some((f) => ["spot", "pair"].includes(f.type)));
+  const F = X.create({ kinds: ["spot", "pair"], practice: PRACTICE, words, hasAudio: () => true }, rng); let k = 0;
+  words.forEach((w) => F.forms(w.w).forEach((c, i) => {
+    if (i % 3) return;
+    if (c.type === "spot") { const s2 = F.swapped(c); if (!s2) return; k++; assert.notStrictEqual(s2.zh, c.line[0]); assert.strictEqual(s2.cells.filter((x) => x.hit).length, X.parts(w.w).length, w.w); assert(s2.cells.some((x) => !x.hit)); }
+    if (c.type === "pair" && k % 5 === 0) { const o = F.rival(c); assert(o && o[2] !== c.line[2], c.id); }
+  }));
+  console.log("まちがい探し", k, "件を確認。OK");
+}

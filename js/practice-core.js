@@ -20,13 +20,16 @@
     cloze:  { name: "どの語が聞こえた", skill: "hear" },
     catch:  { name: "何と言った",     skill: "meaning" },
     say:    { name: "言ってみる",     skill: "say" },
+    spot:   { name: "まちがい探し",   skill: "hear" },
+    pair:   { name: "どちらの声",     skill: "meaning" },
     tone:   { name: "音の形",         skill: null },
     story:  { name: "今夜のひと話",   skill: null }
   };
   // 復習に使える種類。最初の復習（まだ1回しか思い出していない語）はやさしい形だけ
   // cloze・catch・say は、録音のある例文からどの語にも作れる。専用の練習がない語も、この3つで形が変わる
-  const REVIEW = ["next", "stance", "trim", "grow", "cloze", "catch", "say"], REVIEW_EASY = ["next", "cloze", "catch"];
-  const GENERIC = ["cloze", "catch", "say"];
+  // spot（音と違う語を文から見つける）と pair（日本語に合う声を2つから選ぶ）は、画面がある時だけ create の kinds に入れて使う
+  const REVIEW = ["next", "stance", "trim", "grow", "cloze", "catch", "say", "spot", "pair"], REVIEW_EASY = ["next", "cloze", "catch", "spot", "pair"];
+  const BASE = ["cloze", "catch", "say"];
   // 意味が近く、同じ問題の選択肢に並べない組
   const NEAR = [["不过", "但是", "可是", "虽然…但是…", "是…，不过", "只是"], ["比如", "比如说"], ["还好", "还行"], ["差点儿", "差一点儿就"], ["决定", "定"], ["刚", "刚才"], ["因为", "是因为"], ["所以", "所以才"], ["一边…一边…", "边…边…"], ["恭喜", "加油"]];
   const near = (a, b) => NEAR.some((g) => g.includes(a) && g.includes(b));
@@ -45,12 +48,31 @@
     return out;
   }
 
-  /* data: { practice, words: [{w,py,ja,kind,ex}], hasAudio(zh), skipEx: Set("語|文")（意味と合わない例文） } */
+  // 文を語に分ける。ピンインの区切りに漢字を合わせる。字数が合わない文は null
+  const SYL = /(?:[zcs]h|[bpmfdtnlgkhjqxrzcsyw])?(?:iang|iong|uang|ueng|ang|eng|ing|ong|iao|ian|uai|uan|üan|ai|ei|ao|ou|an|en|in|un|ün|er|ia|ie|iu|ua|uo|ui|ue|üe|a|o|e|i|u|ü)(?![aeiouü]*[\u0300-\u036f])/g;
+  function tokens(zh, py) {
+    const bare = (x) => x.normalize("NFD").replace(/[\u0304\u0301\u030c\u0300]/g, "").normalize("NFC").toLowerCase();
+    const out = []; let i = 0;
+    const skip = () => { while (i < zh.length && !/[\u3400-\u9fff]/.test(zh[i])) i++; };
+    for (const w of String(py).split(/\s+/)) {
+      const p = bare(w).replace(/[^a-zü'’]/g, ""); if (!p) continue;
+      let n = p.split(/['’]/).reduce((k, x) => k + (x.match(SYL) || []).length, 0);
+      skip(); if (!n) return null;
+      const from = i;
+      while (n > 0) { if (!/[\u3400-\u9fff]/.test(zh[i] || "")) return null; if (!(zh[i] === "儿" && i > from && /r$|r[^aeiouü]/.test(p) && !/er/.test(p.slice(0, 2)))) n--; i++; }
+      if (zh[i] === "儿" && /r$/.test(p) && !/^(er|.*[^a-zü]er)$/.test(p)) i++;
+      out.push([from, i]);
+    }
+    skip(); return i === zh.length ? out : null;
+  }
+
+  /* data: { kinds（使える画面のある追加の種類。例 ["spot","pair"]）, practice, words: [{w,py,ja,kind,ex}], hasAudio(zh), skipEx: Set("語|文")（意味と合わない例文） } */
   function create(data, rng) {
     rng = rng || Math.random;
     const P = data.practice, BY = new Map(P.map((x) => [x.id, x]));
     const WORDS = data.words, W = new Map(WORDS.map((w) => [w.w, w]));
     const hasAudio = data.hasAudio || (() => true), skipEx = data.skipEx || new Set();
+    const GENERIC = BASE.concat(data.kinds || []);
     const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
     // 練習の中の、録音のある完全な文
@@ -92,6 +114,30 @@
       c.sort((a, b) => far(a) - far(b)).some((l) => { if (!out.some((o) => o[3] === l[3])) out.push(l); return out.length === 2; });
       return out.map((l) => l[2]);
     }
+    // まちがい探し: 語を1つだけ別の語に替えた文を見せる。{ zh: 見せる文, cells: [{ t, hit }] }（hit が替えた所）
+    function swapped(card) {
+      const z = card.line[0], tk = tokens(z, card.line[1]); if (!tk) return null;
+      const ps = parts(card.target), f = foils(card).find((w) => parts(w).length === ps.length); if (!f) return null;
+      const cells = []; let end = 0, k = 0;
+      // 語の切れ目が替える所をまたぐ時は、替える所で切る
+      const cuts = new Set([0, z.length]); tk.forEach(([a, b]) => { if (!card.at.some(([x, y]) => a > x && a < y)) cuts.add(a); if (!card.at.some(([x, y]) => b > x && b < y)) cuts.add(b); });
+      card.at.forEach(([a, b]) => { cuts.add(a); cuts.add(b); });
+      [...cuts].sort((a, b) => a - b).slice(1).forEach((c) => {
+        const at = card.at.findIndex(([a]) => a === end), t = z.slice(end, c); end = c;
+        if (at >= 0) { cells.push({ t: parts(f)[at], hit: true }); k++; }
+        else if (/[\u3400-\u9fff]/.test(t)) cells.push({ t, hit: false });
+        else if (cells.length) cells[cells.length - 1].t += t; else cells.push({ t, hit: false });
+      });
+      return k === card.at.length && cells.length >= 3 ? { zh: cells.map((c) => c.t).join(""), cells, foil: f } : null;
+    }
+    // 半分以上同じ字でできた文は、意味も似ていることがあるので並べない
+    const alike = (a, b) => { const x = new Set(a), y = [...new Set(b)]; return y.filter((c) => /[\u3400-\u9fff]/.test(c) && x.has(c)).length * 2 >= Math.min(x.size, y.length); };
+    // どちらの声: もう一方の声にする、意味の違う文（録音があるもの）
+    function rival(card) {
+      const me = card.line, n = me[0].length;
+      const c = shuffle(LINES.concat(WORDS.flatMap((w) => (w.ex || []).filter(Array.isArray)))).filter((l) => l[2] !== me[2] && l[3] !== me[3] && l[0].length > 5 && hasAudio(l[0]) && !alike(l[0], me[0]) && !card.at.some(([a, b]) => l[0].includes(me[0].slice(a, b))));
+      return c.sort((a, b) => Math.abs(a[0].length - n) - Math.abs(b[0].length - n))[0] || null;
+    }
     // ある語を確かめられる、すべての出し方
     function forms(w) {
       const out = [];
@@ -101,7 +147,7 @@
         else if (x.type === "stance") [0, 1].forEach((v) => out.push({ type: "stance", id: x.id, v, words: [w], target: w }));
         else if (x.type === "grow" || x.type === "trim") out.push({ type: x.type, id: x.id, words: x.words, target: w });
       });
-      return out.concat(clozes(w).flatMap((c) => GENERIC.map((t) => Object.assign({}, c, { type: t, id: t + c.id.slice(5) }))));
+      return out.concat(clozes(w).flatMap((c) => GENERIC.filter((t) => t !== "spot" || tokens(c.line[0], c.line[1])).map((t) => Object.assign({}, c, { type: t, id: t + c.id.slice(5) }))));
     }
 
     // hist = { i: { 問題: 最後に出た時刻 }, w: { 語: 最後の種類 } }（保存は呼ぶ側）
@@ -186,7 +232,7 @@
       if (card.target) hist.w[card.target] = card.type;
       return hist;
     }
-    return { TYPES, item: (id) => BY.get(id), word: (w) => W.get(w), forms, clozes, foils, meanings, pickForm, meetCard, compose, stories, seen, uid };
+    return { TYPES, item: (id) => BY.get(id), word: (w) => W.get(w), forms, clozes, foils, meanings, swapped, rival, pickForm, meetCard, compose, stories, seen, uid };
   }
 
   /* 声調の形: 録音のある2文字の語から、聞き分けの問題を作る（取り違えやすい組: 2声と3声、1声と4声、1声と2声） */
@@ -202,6 +248,6 @@
     }).filter((x) => x && x.foils.length);
   }
 
-  const api = { TYPES, create, spans, parts, near, tonesOf, toneItems };
+  const api = { TYPES, create, spans, parts, near, tokens, tonesOf, toneItems };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.XMPractice = api;
 })(typeof window !== "undefined" ? window : globalThis);
