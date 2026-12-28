@@ -112,7 +112,7 @@
     const item = E.item(c.id) || c;
     // 語を聞き取る・思い出す練習では、理由の行に答えの語を出さない
     const hide = ["cloze", "catch", "say"].includes(c.type);
-    const why = c.why ? `<p class="why">${hide ? "ここに入る語は、" : zh(c.target) + "　"}${esc(c.why)}${/ので$/.test(c.why) ? "、前と違う形で" : ""}。</p>` : c.retry ? `<p class="why">さっき迷った${hide ? "語" : zh(c.target)}を、別の文でもう一度だけ。</p>` : c.check ? `<p class="why">さっき出会った語が、1つ入っています。</p>` : "";
+    const why = c.why ? `<p class="why">${hide ? "この問題の語は、" : zh(c.target) + "　"}${esc(c.why)}${/ので$/.test(c.why) ? "、前と違う形で" : ""}。</p>` : c.retry ? `<p class="why">さっき迷った${hide ? "語" : zh(c.target)}を、別の文でもう一度だけ。</p>` : c.check ? `<p class="why">さっき出会った語が、1つ入っています。</p>` : "";
     body(`<div class="kind"><b>${E.TYPES[c.type].name}</b></div>${why}<div id="q" class="talk"></div><div id="after" class="note" aria-live="polite"></div><div class="tray" id="tray"></div>`);
     DRAW[c.type](item, c, (g) => finish(c, g));
   }
@@ -122,15 +122,21 @@
     if (!S.single) {
       E.seen(hist, c, clock);
       if (c.fresh) rec.meet(key, clock);
-      if (key && sk && g != null) {
-        rec.grade(key, g, sk, clock);
-        if (g === 0) { if (!S.again.has(key) && S.i < S.list.length - 2) { const r = E.pickForm(key, hist, { easy: true, used: new Set(S.list.map((x) => x.id).concat(S.list.flatMap((x) => (x.options || []).map((o) => o.id)))) }); S.again.add(key); if (r) S.list.splice(Math.min(S.i + 3, S.list.length - 1), 0, Object.assign(r, { retry: true })); } }
-      }
+      if (key && sk && g != null) { rec.grade(key, g, sk, clock); if (g === 0) again(c); }
       (c.words || []).forEach((w) => S.met.set(w, true));
     }
     const last = S.i === S.list.length - 1;
     $("#tray").innerHTML = `<button class="btn" id="nx">${last ? (S.single ? "おわる" : "今日はここまで") : "次へ"}</button>`;
     $("#nx").onclick = step;
+  }
+  // 迷った語を、少しあとに別の文で1回だけ戻す。1回につき2語まで（残りは翌日。迷う日ほど長くなるのを防ぐ）
+  function again(c) {
+    const at = Math.min(S.i + 3, S.list.length - 1);
+    if (S.again.has(c.target) || S.again.size >= 2 || at <= S.i + 1) return;
+    const used = new Set(S.list.flatMap((x) => (x.options || [x]).flatMap((o) => [o.id, o.line && o.line[0]])));
+    const near = [S.list[at - 1], S.list[at]].map((x) => x && x.type);
+    let r = null; for (let k = 0; k < 8 && (!r || near.includes(r.type)); k++) r = E.pickForm(c.target, hist, { easy: true, used }) || r;
+    S.again.add(c.target); if (r) S.list.splice(at, 0, Object.assign(r, { retry: true }));
   }
   const say = (html) => { $("#after").innerHTML = html; setTimeout(() => { const a = $("#after"); if (a && a.firstElementChild) a.firstElementChild.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, 60); };
   // 3択。最初の答えで記録し、間違えたらその場で正解を見せる
@@ -269,7 +275,7 @@
       $("#q").innerHTML = `<h2>${esc(x.title)}</h2><p class="muted small">まず音だけで。文字は、聞いたあとに出ます。</p><ol class="story">${x.lines.map((l, i) => `<li class="veil" data-i="${i}" ${i < x.stop ? "" : "hidden"}><span lang="zh">${esc(l[0])}</span><span class="py">${esc(l[1])}</span><span class="j muted small">${esc(l[2])}</span></li>`).join("")}</ol><div id="stq"></div>`;
       const lis = $$(".story li"), here = $(".story");
       const run = async (a, b) => { for (let i = a; i < b; i++) { const li = lis[i]; if (!li.isConnected) return false; li.hidden = false; li.classList.add("now"); li.scrollIntoView({ block: "nearest" }); const ok = await play(x.lines[i][0]); li.classList.remove("now"); if (!here.isConnected) return false; if (!ok && S && token) { /* 止められた時も文字は出す */ } li.classList.remove("veil"); } return true; };
-      const ask = () => { $("#tray").innerHTML = ""; $("#stq").innerHTML = `<h2>${esc(x.ask)}</h2>`; const q = options(x.opts, 0, (ok) => { $("#stq").innerHTML = ""; q.remove(); $("#q").append(here); run(x.stop, x.lines.length).then((k) => { if (!k) return; say(`<p>${ok ? "読みどおりでした。" : "こういうオチでした。"}</p>`); $("#tray").insertAdjacentHTML("afterbegin", `<button class="btn sub" id="re">通してもう一度聞く</button>`); $("#re").onclick = () => run(0, x.lines.length); }); end(); }); };
+      const ask = () => { $("#tray").innerHTML = ""; $("#stq").innerHTML = `<h2>${esc(x.ask)}</h2>`; setTimeout(() => { const l = $$("#q .opt").pop(); if (l) l.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, 80); const q = options(x.opts, 0, (ok) => { $("#stq").innerHTML = ""; q.remove(); $("#q").append(here); run(x.stop, x.lines.length).then((k) => { if (!k) return; say(`<p>${ok ? "読みどおりでした。" : "こういうオチでした。"}</p>`); $("#tray").insertAdjacentHTML("afterbegin", `<button class="btn sub" id="re">通してもう一度聞く</button>`); $("#re").onclick = () => run(0, x.lines.length); }); end(); }); };
       $("#tray").innerHTML = `<button class="btn sub" id="sk">文字を出して先へ</button>`;
       let asked = false; const go = () => { if (!asked) { asked = true; ask(); } };
       $("#sk").onclick = () => { stop(); lis.slice(0, x.stop).forEach((l) => l.classList.remove("veil")); go(); };
