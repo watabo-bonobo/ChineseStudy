@@ -322,3 +322,5 @@ svg.i{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .story li.now button{background:var(--sunk);border-radius:12px}
 .opts .opt .py{display:block;font-size:14px}
 #view:focus{outline:none}
+.hero h1{max-width:76%}
+@media (max-height:700px){.hero{height:224px}.hero .art{height:150px}.hero h1{font-size:26px}}

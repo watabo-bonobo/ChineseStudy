@@ -38,7 +38,13 @@
   const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
   const zh = (s, cls) => `<span lang="zh-CN"${cls ? ` class="${cls}"` : ""}>${esc(s)}</span>`;
   const jaHtml = (s) => esc(s).replace(/「([^「」ぁ-ゖァ-ヺー]*[\u3400-\u9fff][^「」ぁ-ゖァ-ヺー]*)」/g, '「<span lang="zh-CN">$1</span>」');
-  const gloss = (it) => String(it.ja || "").replace(/^（[^）]*）/, "").split(/[。「]/)[0].trim() || it.ja || "";
+  // 意味の短い表示: 最初の文の、かっこの外にある「の手前まで
+  const gloss = (it) => {
+    const t = String(it.ja || "").replace(/^（[^）]*）/, "").split("。")[0];
+    let d = 0, cut = t.length;
+    for (let i = 0; i < t.length; i++) { const ch = t[i]; if (ch === "（" || ch === "(") d++; else if (ch === "）" || ch === ")") d = Math.max(0, d - 1); else if (ch === "「" && !d && i) { cut = i; break; } }
+    return t.slice(0, cut).trim() || it.ja || "";
+  };
   // 文の中の語に朱の印（見つからなければそのまま）
   function mark(z, w, cls) {
     const at = X.spans(z, w); if (!at) return esc(z);
@@ -216,9 +222,29 @@
   const AFFIX = (it) => /接尾辞|接頭辞/.test(it.pos || "");
   // 新しい語は音で会うので、見出し語の録音がある語だけを予定に入れる（録音が増えると、順に入ってくる）
   const ITEMS = ORDER.filter((it) => !AFFIX(it) && wordAudio(it)).map((it) => ({ key: key(it), it }));
+  // まだ会っていない語の順番。接続詞は5語に1語の割合で混ぜる（級の順だけだと、不过・因为に届くまで1か月かかる）
+  function freshOrder() {
+    const unmet = (x) => { const r = R.get(x.key); return !r || (r.n === 0 && !r.known && !r.off); };
+    const todo = ITEMS.filter(unmet), cj = todo.filter((x) => isConj(x.it)), rest = todo.filter((x) => !isConj(x.it)), out = [];
+    while (cj.length || rest.length) out.push(...(cj.length ? [cj.shift()] : []), ...rest.splice(0, 4));
+    return out.concat(ITEMS.filter((x) => !unmet(x)));
+  }
+  const SAME_W = {}; LEX.forEach((x) => { SAME_W[x.w] = (SAME_W[x.w] || 0) + 1; });
+  // 同じ字の語（叫 と 叫#誘う）は、練習の出し方が表記で受け渡すので、自分の例文から作る
+  const sense = (it) => SAME_W[it.w] > 1 && (String(it.id).includes("#") || !E.word(it.w) || E.word(it.w) !== it);
   const STAGES = ["話を受けて、次へつなぐ", "条件・選ぶ・同時に", "逆のこと・付け足し・程度", "条件の強さ・目的・話の展開", "HSK4級の複文と意外さ", "聞いてわかればよい接続詞"];
   // 練習の出し方（しかけ担当）。語は表記 w で受け渡す
   const E = X.create({ practice: window.PRACTICE || [], words: LEX.filter((x) => !String(x.id).includes("#") && !AFFIX(x)), hasAudio });
+  // 同じ字の語の、自分の例文で作る「どの語が聞こえた」「何と言った」
+  function ownForms(it) {
+    const out = [];
+    exs(it).forEach((e) => {
+      const at = e[0].length >= 6 && X.spans(e[0], it.w); if (!at) return;
+      if (E.word(it.w)) out.push({ type: "cloze", id: "cloze:" + it.id + ":" + e[0], words: [it.w], target: it.w, line: e, at });
+      out.push({ type: "catch", id: "catch:" + it.id + ":" + e[0], words: [it.w], target: it.w, line: e, at });
+    });
+    return out.filter((c) => c.type !== hist.w[it.w]).concat(out.filter((c) => c.type === hist.w[it.w])).sort((a, b) => (hist.i[a.id] || 0) - (hist.i[b.id] || 0));
+  }
   const TONES = X.toneItems(LEX.filter((x) => x.kind === "単語" && !String(x.id).includes("#")), (w) => hasAudio(w));
 
   /* ================= 1回分 ================= */
@@ -229,30 +255,39 @@
   const sessDone = () => S && S.day === today() && S.i >= S.list.length;
   const sessMid = () => S && S.i > 0 && S.i < S.list.length;
   function buildSession(extraNew) {
-    const p = C.plan(R, ITEMS, extraNew ? { newPerSession: extraNew } : null);
-    const ids = {};
-    const review = p.review.map((x) => { const it = BY.get(x.key.slice(2)); if (!it) return null; ids[it.w] = it.id; const r = R.get(x.key); return { w: it.w, why: x.why, n: r.n }; }).filter(Boolean);
-    // 練習は表記で受け渡すので、同じ字の語（叫 と 叫#誘う など）は1回に1つだけ
-    const fresh = p.fresh.map((k) => BY.get(k.slice(2))).filter((it) => it && !(it.w in ids) && (ids[it.w] = it.id));
-    const list = E.compose({ review, fresh: fresh.map((it) => it.w), hist, size: 7 });
+    const p = C.plan(R, freshOrder(), extraNew ? { newPerSession: extraNew } : null);
+    const ids = {}, rv = [], fr = [];
+    // 練習は表記で受け渡すので、同じ字の語は1回に1つだけ
+    p.review.forEach((x) => { const it = BY.get(x.key.slice(2)); if (it && !(it.w in ids)) { ids[it.w] = it.id; rv.push({ it, why: x.why, n: R.get(x.key).n }); } });
+    p.fresh.forEach((k) => { const it = BY.get(k.slice(2)); if (it && !(it.w in ids)) { ids[it.w] = it.id; fr.push(it); } });
+    const list = E.compose({ review: rv.filter((r) => !sense(r.it)).map((r) => ({ w: r.it.w, why: r.why, n: r.n })), fresh: fr.filter((it) => !sense(it)).map((it) => it.w), hist, size: 7 });
     const story = list.length && list[list.length - 1].type === "story" ? list.pop() : null;
     const ear = (it, o) => Object.assign({ type: "ear", id: "ear:" + it.id, target: it.w, words: [it.w] }, o);
-    const covered = new Set(list.flatMap((c) => c.type === "choice" ? c.options.flatMap((o) => o.words || []) : [c.target]));
-    // 練習の形が作れなかった語（例文が少ない語）は、音で会う形で出す
-    review.forEach((r) => { const it = byW(r.w); if (!covered.has(r.w) && it && wordAudio(it)) list.push(ear(it, { why: r.why, review: true })); });
-    // 新しい語は、音で会う（漢字は答えたあと）。見当をつける練習がある語はそちらで会う
-    const met = new Set();
-    list.slice().forEach((c) => {
-      if (!c.fresh || c.type === "guess" || met.has(c.target)) return;
-      const it = byW(c.target); if (!it || !wordAudio(it)) return;
-      met.add(c.target); list.push(ear(it, { fresh: true })); c.fresh = false; c.check = true;
+    const solo = (c) => c.type !== "choice";
+    const cardsOf = (w) => list.filter((c) => solo(c) && c.target === w);
+    // 復習: 練習の形が作れない語と、同じ字の語は、自分の例文か音で会う形で
+    rv.forEach((r) => {
+      if (!sense(r.it) && cardsOf(r.it.w).length) return;
+      const c = (sense(r.it) && ownForms(r.it)[0]) || (wordAudio(r.it) && ear(r.it));
+      if (c) list.push(Object.assign(c, { why: r.why, review: true }));
     });
-    fresh.forEach((it) => { if (!covered.has(it.w) && !met.has(it.w) && wordAudio(it)) list.push(ear(it, { fresh: true })); });
-    // 声調の聞き分けを1つ（今日の語にあればそれ、なければ前に会った語）
-    const tw = TONES.find((t) => ids[t.w] && !ids[t.w].includes("#")) || shuffle(TONES.filter((t) => recOf(byW(t.w))))[0];
-    if (tw) list.push({ type: "tone", id: tw.id, target: tw.w, words: [tw.w] });
+    // 新しい語: 音で会う → 少しあとに別の形で1回思い出す（ここで記録がつく）。見当をつける練習がある語はそちらで会う
+    fr.forEach((it) => {
+      const own = cardsOf(it.w);
+      let meet = own.find((c) => c.fresh && c.type === "guess"), check = own.find((c) => c !== meet && (c.fresh || c.check));
+      if (sense(it)) check = ownForms(it).find((c) => c.type === "catch") || ownForms(it)[0];
+      else if (check) check.fresh = false;
+      if (!meet) { meet = ear(it, { fresh: true }); list.push(meet); }
+      if (!check) check = ear(it, { id: "ear2:" + it.id });
+      if (!list.includes(check)) list.push(check);
+      check.check = true; check.fresh = false;
+    });
+    // 声調の聞き分け。はじめの4週は2つ、そのあとは1つ
+    const since = Math.min(now(), ...Object.values(R.all()).map((r) => r.first || r.t || now()));
+    const tw = shuffle(TONES.filter((t) => ids[t.w] === t.w)).concat(shuffle(TONES.filter((t) => !(t.w in ids) && recOf(byW(t.w))))).slice(0, now() - since < 28 * C.DAY ? 2 : 1);
+    tw.forEach((t) => list.push({ type: "tone", id: t.id, target: t.w, words: [t.w] }));
     const out = arrange(list); if (story) out.push(story);
-    return { day: today(), list: out, i: 0, ids, again: [], met: [], fresh: fresh.map((it) => it.id), later: p.later };
+    return { day: today(), list: out, i: 0, ids, again: [], met: [], fresh: fr.map((it) => it.id), later: p.later };
   }
   // 並べ方（しかけ担当の決まりと同じ）: 同じ種類を続けない。出会いと思い出しは3枚以上あける。復習と音で会うは前半に
   function arrange(all) {
@@ -272,7 +307,12 @@
     }
     return seq;
   }
+  // かかる時間の見積もり（1枚あたりの秒。聞いて選ぶ形は短く、ひと話や組み立てる形は長い）
+  const SEC = { tone: 15, cloze: 25, catch: 25, ear: 30, say: 40, guess: 50, next: 50, stance: 70, grow: 70, trim: 50, reply: 50, table: 70, choice: 60, story: 120 };
+  const estMin = (l) => Math.max(1, Math.round(l.reduce((n, c) => n + (SEC[c.type] || 40), 0) / 60));
   const idOf = (w) => (S && S.ids[w]) || (byW(w) || {}).id;
+  // カードの語は、その回に予定した id の語（同じ字の別の意味と取り違えない）
+  const itemOf = (w) => BY.get(idOf(w)) || byW(w);
 
   /* ================= 画面の外わく ================= */
   const bar = () => `<div class="bar"><span class="logo" lang="zh-CN">熊猫</span><button class="round" data-act="prefs" aria-label="設定" style="margin-right:-10px">${I.gear}</button></div>`;
@@ -294,7 +334,7 @@
     const hide = ["cloze", "catch", "say", "ear"].includes(c.type), w = c.target;
     const text = c.why ? (hide ? "この問題の語は、" : "") + c.why : c.retry ? `さっき迷った${hide ? "語" : "「" + w + "」"}を、別の形でもう一度だけ` : c.check ? "さっき出会った語が、1つ入っています" : "";
     if (!text) return "";
-    const it = byW(w);
+    const it = itemOf(w);
     return `<div class="why"><span>${!hide && w ? `<b lang="zh-CN">${esc(w)}</b>　` : ""}${jaHtml(text)}</span>${c.why && it ? `<button data-act="mute" data-id="${esc(it.id)}">もう出さない</button>` : ""}</div>`;
   }
 
@@ -304,7 +344,7 @@
   const D = {
     // 音で会う: 見出し語を音だけで聞いて意味を選ぶ。漢字とピンインは答えたあと
     ear(x, c, end) {
-      const it = byW(c.target), ex = exs(it)[0];
+      const it = itemOf(c.target), ex = exs(it)[0];
       const others = shuffle(LEX.filter((y) => y !== it && y.kind === it.kind && gloss(y) !== gloss(it) && playable(y))).slice(0, 2);
       $("#q").innerHTML = `${whyBar(c)}${bigPlay(wordAudio(it), "ことばを聞く")}<div id="rev" class="reveal" hidden></div><h1 class="ask" id="aq">${c.fresh ? "新しいことばです。<br>" : ""}どんな意味だと思う？</h1>${c.fresh && ex ? `<p class="sub" style="margin:-6px 0 12px">わからなければ「文の中で聞く」で、使われ方から見当をつけてください。</p>` : ""}`;
       if (ex) $(".ear .chips").insertAdjacentHTML("beforeend", `<button class="text" data-say="${esc(ex[0])}">文の中で聞く</button>`);
@@ -434,7 +474,7 @@
       play(z, $("#q .say"));
       const ws = [c.target].concat(E.foils(c));
       options(ws.map((w) => [w, (E.word(w) || {}).py]), 0, (ok) => {
-        const it = byW(c.target); $("#cz").innerHTML = mark(z, c.target);
+        const it = itemOf(c.target); $("#cz").innerHTML = mark(z, c.target);
         $("#cz").insertAdjacentHTML("afterend", `<div class="py">${esc(c.line[1])}</div>`);
         tray(ok ? "good" : "soft", ok ? "聞き取れました" : `「${zh(c.target)}」でした`, it ? jaHtml(it.ja) : ""); play(z); end(ok ? 2 : 0);
       }, true);
@@ -444,7 +484,7 @@
       $("#q").innerHTML = `${whyBar(c)}<h1 class="ask">文字なしで聞いてください。<br>何と言った？</h1>${bigPlay(c.line[0])}<div id="rev" class="reveal" hidden></div>`;
       setTimeout(() => play(c.line[0], $(".ear .big")), 250);
       options([c.line[2]].concat(E.meanings(c)), 0, (ok) => {
-        const it = byW(c.target), r = $("#rev"); r.hidden = false;
+        const it = itemOf(c.target), r = $("#rev"); r.hidden = false;
         r.innerHTML = `<div class="z" lang="zh-CN">${mark(c.line[0], c.target)}</div><div class="py">${esc(c.line[1])}</div>`;
         tray(ok ? "good" : "soft", ok ? "聞き取れました" : "こう言っていました", it ? `${zh(it.w, "c")}　${jaHtml(it.ja)}` : ""); play(c.line[0]); end(ok ? 2 : 0);
       });
@@ -514,7 +554,7 @@
     saveHist();
     if (id) {
       if (c.fresh) R.meet("w:" + id);
-      if (sk && g != null) {
+      if (sk && g != null && (c.review || c.check || c.retry || c.fresh || recOf(BY.get(id)))) {
         R.grade("w:" + id, g, sk);
         S.fresh1 = g === 2 && !!(c.check || c.fresh);
         // 迷った語は、同じ回の少し後に別の形でもう1回だけ。1回に2語まで（多いとしつこくなる）
@@ -544,7 +584,7 @@
       ${first ? `<h2 class="h2">はじめに、知っている語を外します</h2><p class="sub" style="margin-bottom:14px">1・2級の語を音で聞いて、意味を選ぶだけです。わかった語は毎日の練習に出さず、35日後に一度だけ確かめます。5分ほど。</p><a class="key" href="#check">知っている語を外す</a><div class="alt"><a href="#practice"><span><b>外さずに、今日の練習をはじめる</b><small>新しい語に、すでに知っている語が混ざります</small></span>${I.next}</a></div>` : ""}
       ${fresh.length && !done && !first ? `<h2 class="h2">新しい${fresh.length}語<span class="sub" style="font-weight:400">　まず音から</span></h2>
       <div class="new4">${fresh.map((it) => `<button data-say="${esc(wordAudio(it) || exs(it)[0][0])}" class="say">${I.play}${esc(gloss(it))}</button>`).join("")}</div>` : ""}
-      ${first ? "" : done ? `<p class="sub" style="margin-bottom:18px">今日の分は終わりました。次の復習は、間をあけて出てきます。</p>` : `<ol class="plan" aria-label="今日の${S.list.length}問"><li style="flex:1"><div>${S.list.map((_, k) => `<i class="${k < S.i ? "done" : ""}"></i>`).join("")}</div>${S.list.length}問・15分ほど</li></ol>`}
+      ${first ? "" : done ? `<p class="sub" style="margin-bottom:18px">今日の分は終わりました。次の復習は、間をあけて出てきます。</p>` : `<ol class="plan" aria-label="今日の${S.list.length}問"><li style="flex:1"><div>${S.list.map((_, k) => `<i class="${k < S.i ? "done" : ""}"></i>`).join("")}</div>${S.list.length}問・${estMin(S.list.slice(S.i))}分ほど</li></ol>`}
       ${first ? "" : done ? `<button class="key" data-act="more">新しいことばを、もう3つ</button>` : S.list.length ? `<a class="key" href="#practice">${mid ? `続きから（あと${S.list.length - S.i}問）` : `今日の${S.list.length}問をはじめる`}</a>` : `<p class="sub">いま出せる練習がありません。</p>`}
       <div class="alt">
         <a href="#talk"><span><b>${done ? "今日のことばで話す" : "先に話したい"}</b><small>今日のことばを使って、Claudeと短く話す</small></span>${I.next}</a>
@@ -560,7 +600,7 @@
     if (c.type === "choice") return chooseCard(c);
     const x = c.type === "tone" ? TONES.find((t) => t.id === c.id) || TONES.find((t) => t.w === c.target) : E.item(c.id) || c;
     if (!x || !D[c.type]) { S.i++; saveS(); return route(); }
-    const it = c.target && byW(c.target);
+    const it = c.target && itemOf(c.target);
     if (it) prefetch([wordAudio(it), ...exs(it).map((e) => e[0])].filter(Boolean));
     if (c.line) prefetch([c.line[0]]);
     try { D[c.type](x, c, (g, sk) => finish(c, g, sk)); } catch (e) { console.error(e); S.i++; saveS(); route(); }
@@ -576,7 +616,7 @@
   let CK = null;
   P.check = () => {
     if (!CK) {
-      const pool = ORDER.filter((it) => (it.hsk || 9) <= 2 && wordAudio(it) && !recOf(it)).slice(0, 60);
+      const pool = ORDER.filter((it) => (it.hsk || 9) <= 2 && it.kind === "単語" && SAME_W[it.w] === 1 && !AFFIX(it) && wordAudio(it) && !recOf(it)).slice(0, 60);
       CK = { list: pool, i: 0, known: 0 };
     }
     if (CK.i >= CK.list.length) {
@@ -585,7 +625,7 @@
       return `<section class="field pagehead">${bar()}<h1>確認しました</h1><p>${n}語を、知っている語として外しました。35日後に一度だけ確かめます。</p></section><section class="sheet1"><a class="key" href="#today">今日の練習へ</a></section>`;
     }
     const it = CK.list[CK.i];
-    const others = shuffle(LEX.filter((y) => y !== it && y.kind === it.kind && gloss(y) !== gloss(it))).slice(0, 2);
+    const others = shuffle(LEX.filter((y) => y !== it && y.kind === it.kind && (y.hsk || 9) <= 3 && gloss(y) !== gloss(it))).slice(0, 2);
     const opts = shuffle([[gloss(it), 1], ...others.map((y) => [gloss(y), 0]), ["わからない", -1]].slice(0, 3)).concat([["わからない", -1]]);
     setTimeout(() => play(wordAudio(it), $(".ear .big")), 200);
     return `<div class="prac"><header class="phead"><a class="quit" href="#today" data-act="ckstop">${I.x}やめる</a><div class="stalk" aria-hidden="true" style="display:block;height:10px;border-radius:5px;background:var(--grow-soft);overflow:hidden"><i style="display:block;height:100%;width:${Math.round(100 * CK.i / CK.list.length)}%;background:var(--grow-2);border-radius:5px"></i></div><span class="left">${CK.i + 1} / ${CK.list.length}</span></header><div class="body"><p class="sub">知っている語を外します。わからない語は、そのまま練習に出てきます。</p>${bigPlay(wordAudio(it))}<h1 class="ask">意味は？</h1><div class="opts">${opts.map(([t, ok]) => `<button class="opt" data-act="ck" data-ok="${ok}">${esc(t)}</button>`).join("")}</div></div><div id="tray"></div></div>`;
