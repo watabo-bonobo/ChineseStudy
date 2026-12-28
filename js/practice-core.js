@@ -92,8 +92,8 @@
     function clozes(w) {
       const e = W.get(w); if (!e || parts(w).length > 2) return [];
       const seen = new Set(), out = [];
-      // 1字の語は、文字の一致だけだと別の語の一部（特别の别、马上の马）を拾うので、その語を受け持つ練習の文と、その語の例文だけ
-      const lines = w.length === 1 ? LINES.filter((l) => (BY.get(l[3]).words || []).includes(w)) : LINES;
+      // 文字の一致だけだと、別の語の一部（特别の别）や別の意味（喝多了 と ずっとの多了）を拾うので、その語を受け持つ練習の文と、その語の例文だけ
+      const lines = LINES.filter((l) => (BY.get(l[3]).words || []).includes(w));
       lines.concat((e.ex || []).filter(Array.isArray)).forEach((l) => {
         if (seen.has(l[0]) || !hasAudio(l[0]) || skipEx.has(w + "|" + l[0]) || l[0].length < 6) return;
         const at = spans(l[0], w); if (!at) return;
@@ -116,10 +116,36 @@
       c.sort((a, b) => far(a) - far(b)).some((l) => { if (!out.some((o) => o[3] === l[3])) out.push(l); return out.length === 2; });
       return out.map((l) => l[2]);
     }
+    // 語のつながりの表。例文の中で実際に隣り合う語の組（文や句の端は ^）。まちがい探しの替え玉を、前後につながる語から選ぶため
+    let pairs = null;
+    function linked() {
+      if (pairs) return pairs;
+      pairs = new Map(); const add = (k) => pairs.set(k, (pairs.get(k) || 0) + 1), seen = new Set();
+      LINES.concat(WORDS.flatMap((w) => (w.ex || []).filter(Array.isArray))).forEach((l) => {
+        const tk = !seen.has(l[0]) && tokens(l[0], l[1]); if (!tk) return;
+        seen.add(l[0]);
+        tk.forEach(([a, b], i) => { const t = l[0].slice(a, b), p = tk[i - 1], n = tk[i + 1]; add((p && p[1] === a ? l[0].slice(p[0], p[1]) : "^") + "|" + t); if (!n || n[0] !== b) add(t + "|^"); });
+      });
+      return pairs;
+    }
+    // 替え玉の語。品詞が同じで級が近く、前の語とも後の語とも続く例がある語の中から、つながりの多いものを選ぶ。
+    // なければ null（文がおかしくなって、聞かなくても当たる問題は出さない）。2つで1組の語も、替えると文がくずれるので使わない
+    const PLAIN = new Set(["是", "有", "给", "在", "能", "被", "要", "来", "去", "说", "就", "都", "也", "还"]); // どこにでも続くので、替え玉にすると文がくずれやすい語
+    function decoy(card, tk) {
+      const e = W.get(card.target), z = card.line[0], ps = parts(card.target);
+      if (ps.length > 1) return null;
+      const [a, b] = card.at[0], i = tk.findIndex((t) => t[0] === a && t[1] === b); if (i < 0) return null;
+      const p = tk[i - 1], n = tk[i + 1], L = linked(), pos = (x) => String(x.pos || x.kind).split("・")[0];
+      const before = p && p[1] === a ? z.slice(p[0], p[1]) : "^", after = n && n[0] === b ? z.slice(b, n[1]) : "^";
+      if (before === "^" && after === "^") return null;
+      const c = WORDS.filter((x) => x.w !== e.w && parts(x.w).length === 1 && pos(x) === pos(e) && !near(x.w, e.w) && !z.includes(x.w) && !e.w.includes(x.w) && !x.w.includes(e.w) && !PLAIN.has(x.w) && Math.abs((x.hsk || 4) - (e.hsk || 4)) <= 1 && L.has(before + "|" + x.w) && L.has(x.w + "|" + after))
+        .map((x) => [x.w, Math.min(before === "^" ? 9 : L.get(before + "|" + x.w), after === "^" ? 9 : L.get(x.w + "|" + after))]).sort((a, b) => b[1] - a[1]).slice(0, 3);
+      return c.length ? c[Math.floor(rng() * c.length)][0] : null;
+    }
     // まちがい探し: 語を1つだけ別の語に替えた文を見せる。{ zh: 見せる文, cells: [{ t, hit }] }（hit が替えた所）
     function swapped(card) {
       const z = card.line[0], tk = tokens(z, card.line[1]); if (!tk) return null;
-      const ps = parts(card.target), f = foils(card).find((w) => parts(w).length === ps.length); if (!f) return null;
+      const f = decoy(card, tk); if (!f) return null;
       const cells = []; let end = 0, k = 0;
       // 語の切れ目が替える所をまたぐ時は、替える所で切る
       const cuts = new Set([0, z.length]); tk.forEach(([a, b]) => { if (!card.at.some(([x, y]) => a > x && a < y)) cuts.add(a); if (!card.at.some(([x, y]) => b > x && b < y)) cuts.add(b); });
@@ -149,7 +175,7 @@
         else if (x.type === "stance") [0, 1].forEach((v) => out.push({ type: "stance", id: x.id, v, words: [w], target: w }));
         else if (x.type === "grow" || x.type === "trim") out.push({ type: x.type, id: x.id, words: x.words, target: w });
       });
-      return out.concat(clozes(w).flatMap((c) => GENERIC.filter((t) => t !== "spot" || tokens(c.line[0], c.line[1])).map((t) => Object.assign({}, c, { type: t, id: t + c.id.slice(5) }))));
+      return out.concat(clozes(w).flatMap((c) => GENERIC.filter((t) => t !== "spot" || swapped(c)).map((t) => Object.assign({}, c, { type: t, id: t + c.id.slice(5) }))));
     }
 
     // hist = { i: { 問題: 最後に出た時刻 }, w: { 語: 最後の種類 } }（保存は呼ぶ側）
