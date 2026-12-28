@@ -1,0 +1,86 @@
+/* 仮の見た目。色と書体は今の熊猫に合わせてある */
+:root { color-scheme: light dark;
+  --bg: light-dark(#f1f2f6, #121522); --surface: light-dark(#fff, #1b1f30); --soft: light-dark(#e8eaf1, #252a3e);
+  --ink: light-dark(#1b1f2e, #eceef5); --muted: light-dark(#5d6378, #9ca2b8); --line: light-dark(#cfd3df, #39405a);
+  --accent: light-dark(#1d7a55, #4cc392); --accent-soft: light-dark(#d9efe4, #173a2e); --on: light-dark(#fff, #07231a);
+  --conn: light-dark(#2f5fb3, #8fb2ff); --conn-soft: light-dark(#e1e9f8, #1e2a47);
+  --lamp: light-dark(#8f480c, #eaa65a); --lamp-soft: light-dark(#f7e8d6, #3a2b1a);
+  --ja: "Noto Sans JP", "Hiragino Sans", "Yu Gothic UI", system-ui, sans-serif;
+  --zh: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif; --py: "Noto Sans", "Helvetica Neue", Arial, sans-serif; }
+:root[data-theme=light] { color-scheme: light } :root[data-theme=dark] { color-scheme: dark }
+* { box-sizing: border-box; min-width: 0 }
+html, body { height: 100% }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.7 var(--ja); -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent }
+button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; padding: 0; text-align: inherit }
+:focus-visible { outline: 3px solid var(--conn); outline-offset: 2px }
+h1, h2, p { margin: 0 } h1 { font-size: 32px; line-height: 1.2 } h2 { font-size: 20px; line-height: 1.45 }
+[lang=zh] { font-family: var(--zh) } .py { font-family: var(--py); color: var(--muted); font-size: 15px; line-height: 1.5 }
+.muted { color: var(--muted) } .small { font-size: 14px }
+svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+main { max-width: 560px; margin: 0 auto; padding: 0 18px; min-height: 100%; display: flex; flex-direction: column }
+
+/* はじめの画面 */
+.home { padding: 32px 0 48px; display: grid; gap: 22px }
+.home .panda { width: 84px; height: 84px }
+.kinds { display: grid; border-top: 1px solid var(--line) }
+.kinds button { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: center; padding: 13px 2px; border-bottom: 1px solid var(--line); min-height: 56px }
+.kinds b { font-weight: 700 } .kinds span { grid-column: 1; color: var(--muted); font-size: 14px; line-height: 1.5 }
+.kinds svg { width: 20px; grid-row: 1 / 3; grid-column: 2; color: var(--muted) }
+
+/* 練習中 */
+.top { display: flex; align-items: center; gap: 12px; padding: 12px 0; position: sticky; top: 0; background: var(--bg); z-index: 2 }
+.x { width: 44px; height: 44px; margin-left: -10px; display: grid; place-items: center } .x svg { width: 24px }
+.bar { flex: 1; display: flex; gap: 4px } .bar i { flex: 1; height: 5px; border-radius: 3px; background: var(--line) } .bar i.on { background: var(--accent) }
+.card { flex: 1; display: flex; flex-direction: column; gap: 18px; padding: 10px 0 24px }
+.kind { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; font-size: 14px; color: var(--muted) } .kind b { color: var(--accent) }
+.why { font-size: 14px; color: var(--lamp); background: var(--lamp-soft); border-radius: 10px; padding: 8px 12px; line-height: 1.5 }
+.stage { background: var(--surface); border-radius: 18px; padding: 22px 20px; display: grid; gap: 8px; justify-items: start }
+.stage.mid { justify-items: center; text-align: center }
+.big { font-size: 25px; line-height: 1.55; font-weight: 500 } .word { font-size: 46px; line-height: 1.25; font-weight: 500 }
+.c { color: var(--conn); font-weight: 700 } .hl { color: var(--accent); font-weight: 700 }
+.gap { display: inline-block; min-width: 2.4em; border-bottom: 3px solid var(--conn); color: transparent }
+.play { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px 0 12px; border-radius: 22px; background: var(--accent-soft); color: var(--accent); font-weight: 700 }
+.play svg { width: 22px } .play.round { width: 84px; height: 84px; border-radius: 50%; padding: 0; justify-content: center } .play.round svg { width: 40px }
+.play.on { background: var(--accent); color: var(--on) }
+.opts { display: grid; gap: 10px }
+.opt { background: var(--surface); border: 2px solid var(--line); border-radius: 14px; padding: 13px 16px; min-height: 54px; line-height: 1.5; width: 100% }
+.opt [lang=zh] { font-size: 19px } .opt .py { display: block }
+.opt[disabled] { cursor: default; opacity: .5 } .opt.yes { border-color: var(--accent); background: var(--accent-soft); opacity: 1 } .opt.yes { position: relative; padding-right: 42px } .opt.yes::after { content: "✓"; position: absolute; right: 16px; top: 13px; color: var(--accent); font-weight: 700 } .two .opt.yes { padding-right: 16px } .two .opt.yes::after { content: none } .opt.no { border-style: dashed; opacity: .8 }
+.note > *, .stage, .story li { scroll-margin: 72px 0 170px }
+.note { display: grid; gap: 8px; line-height: 1.65 } .note b.r { font-size: 18px }
+.tray { position: sticky; bottom: 0; margin-top: auto; padding: 12px 0 max(16px, env(safe-area-inset-bottom)); background: var(--bg); display: grid; gap: 8px }
+.btn { min-height: 52px; border-radius: 14px; background: var(--accent); color: var(--on); font-weight: 700; text-align: center; padding: 10px 18px; width: 100% }
+.btn.sub { background: var(--soft); color: var(--ink) }
+.link { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; min-height: 44px; font-size: 14px; justify-self: center }
+.chips { display: flex; flex-wrap: wrap; gap: 8px }
+.chip { min-height: 44px; padding: 4px 14px; border-radius: 22px; border: 2px solid var(--line); background: var(--surface) } .chip.on { border-color: var(--conn); background: var(--conn-soft); color: var(--conn); font-weight: 700 }
+
+/* 文を育てる */
+.sent { display: flex; flex-wrap: wrap; align-items: center; row-gap: 14px; font: 500 24px/1.5 var(--zh) }
+.sent .t { white-space: nowrap } .sent .t.new { color: var(--accent); animation: pop .35s }
+.slot { width: 34px; height: 48px; display: grid; place-items: center } .slot::before { content: ""; width: 4px; height: 30px; border-radius: 2px; background: var(--conn); opacity: .55 }
+.slot:hover::before, .slot:focus-visible::before { opacity: 1; width: 8px } .slot.no::before { background: var(--line); opacity: 1 }
+.seed { justify-self: center; display: grid; text-align: center; padding: 10px 24px; border-radius: 14px; background: var(--conn-soft); color: var(--conn); font: 700 24px/1.4 var(--zh) } .seed .py { color: inherit; font-weight: 400 }
+@keyframes pop { from { transform: translateY(-14px); opacity: 0 } }
+
+/* すっきり言う */
+.sent.cut { gap: 6px } .cut button { border-radius: 10px; padding: 6px 10px; background: var(--soft); min-height: 48px } .cut button.off { background: none; color: var(--muted); text-decoration: line-through; outline: 2px dashed var(--line); outline-offset: -2px }
+
+/* あいづち */
+.say { display: grid; gap: 4px; border-radius: 18px; padding: 14px 18px; max-width: 88%; justify-items: start } .say.them { background: var(--surface); border-bottom-left-radius: 4px } .say.me { background: var(--accent-soft); justify-self: end; border-bottom-right-radius: 4px }
+.say [lang=zh] { font-size: 20px; line-height: 1.5 } .talk { display: grid; gap: 12px }
+
+/* 注文を聞く */
+.seats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px }
+.seat { display: grid; gap: 6px; justify-items: center; align-content: start; background: var(--surface); border: 2px solid transparent; border-radius: 16px; padding: 12px 6px; text-align: center; min-height: 142px; line-height: 1.35 } .seat.on { border-color: var(--conn) }
+.seat .face { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: var(--soft); color: var(--accent) } .seat .face svg { width: 26px } .seat small { font-size: 14px; color: var(--muted) } .seat .got { font: 500 15px/1.35 var(--zh) }
+
+/* 音の形 */
+.shape { width: 100%; height: 86px; color: var(--accent) } .shape path { stroke-width: 6 } .shape line { stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 3 6 }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
+
+/* ひと話 */
+.story { display: grid; gap: 14px; padding: 0; margin: 0; list-style: none } .story li { display: grid; gap: 2px; border-radius: 12px } .story li [lang=zh] { font-size: 20px; line-height: 1.6 } .story li.now [lang=zh] { color: var(--accent) } .story li.veil [lang=zh] { color: transparent; background: var(--soft); border-radius: 8px } .story li.veil .py, .story li.veil .j { display: none }
+.wl { display: grid; margin-top: 10px; border-top: 1px solid var(--line) } .wl div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding: 12px 0; border-bottom: 1px solid var(--line); align-items: center } .wl [lang=zh] { font-size: 20px; font-weight: 500 } .wl .off { opacity: .45 }
+#toast { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); background: var(--ink); color: var(--bg); border-radius: 12px; padding: 10px 16px; font-size: 14px; width: max-content; max-width: 90vw; z-index: 9 }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important } }

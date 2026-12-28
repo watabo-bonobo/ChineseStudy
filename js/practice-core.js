@@ -1,0 +1,197 @@
+/* 熊猫 基礎練習の「出し方」。画面には依存しない。
+ *
+ * 何をいつ復習するかは js/core.js（XMCore.plan）が決め、ここは「どの形で出すか」だけを決める:
+ *  - 戻ってきた語は、前回と違う種類・違う文で出す
+ *  - 同じ種類を続けて出さない。1回の中で同じ問題は出さない
+ *  - 途中に、本人が次の練習を選ぶ場所を入れる
+ *  - 最後は必ず「ひと話」（できた・できなかったに関係なく聞ける）
+ */
+(function (root) {
+  "use strict";
+  // 種類 → 学習記録に渡す力（XMCore.SKILL の名前）。null の種類は記録を上げ下げしない（出会うだけ）
+  const TYPES = {
+    guess:  { name: "見当をつける",   skill: null },
+    next:   { name: "続きはどっち",   skill: "hear" },
+    stance: { name: "本音はどっち",   skill: "link" },
+    grow:   { name: "文を育てる",     skill: "order" },
+    trim:   { name: "すっきり言う",   skill: "link" },
+    reply:  { name: "あいづちを打つ", skill: null },
+    table:  { name: "注文を聞く",     skill: null },
+    cloze:  { name: "どの語が聞こえた", skill: "hear" },
+    catch:  { name: "何と言った",     skill: "meaning" },
+    say:    { name: "言ってみる",     skill: "say" },
+    tone:   { name: "音の形",         skill: null },
+    story:  { name: "今夜のひと話",   skill: null }
+  };
+  // 復習に使える種類。最初の復習（まだ1回しか思い出していない語）はやさしい形だけ
+  // cloze・catch・say は、録音のある例文からどの語にも作れる。専用の練習がない語も、この3つで形が変わる
+  const REVIEW = ["next", "stance", "trim", "grow", "cloze", "catch", "say"], REVIEW_EASY = ["next", "cloze", "catch"];
+  const GENERIC = ["cloze", "catch", "say"];
+  // 意味が近く、同じ問題の選択肢に並べない組
+  const NEAR = [["不过", "但是", "可是", "虽然…但是…", "是…，不过", "只是"], ["比如", "比如说"], ["还好", "还行"], ["差点儿", "差一点儿就"], ["决定", "定"], ["刚", "刚才"], ["因为", "是因为"], ["所以", "所以才"], ["一边…一边…", "边…边…"], ["恭喜", "加油"]];
+  const near = (a, b) => NEAR.some((g) => g.includes(a) && g.includes(b));
+
+  const parts = (w) => String(w).split(/[…，]+/).filter(Boolean);
+  // 文の中で語が入っている範囲 [[始,終]…]。入っていない・2回以上出る語は null（穴にすると答えが見えるため）
+  function spans(zh, w) {
+    const out = []; let i = 0;
+    for (const p of parts(w)) {
+      const j = zh.indexOf(p, i);
+      if (j < 0) return null;
+      out.push([j, j + p.length]); i = j + p.length;
+    }
+    const first = parts(w)[0];
+    if (parts(w).length === 1 && zh.split(first).length > 2) return null;
+    return out;
+  }
+
+  /* data: { practice, words: [{w,py,ja,kind,ex}], hasAudio(zh), skipEx: Set("語|文")（意味と合わない例文） } */
+  function create(data, rng) {
+    rng = rng || Math.random;
+    const P = data.practice, BY = new Map(P.map((x) => [x.id, x]));
+    const WORDS = data.words, W = new Map(WORDS.map((w) => [w.w, w]));
+    const hasAudio = data.hasAudio || (() => true), skipEx = data.skipEx || new Set();
+    const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+    // 練習の中の、録音のある完全な文
+    const LINES = [];
+    P.forEach((x) => {
+      const put = (l) => LINES.push([l[0], l[1], l[2], x.id]);
+      if (x.type === "guess") put(x.line);
+      if (x.type === "next") x.ways.forEach((v) => put([v.head[0] + v.end[0], v.head[1] + " " + v.end[1], v.ja]));
+      if (x.type === "stance") { put(x.a.line); put(x.b.line); }
+      if (x.type === "trim") put(x.long);
+      if (x.type === "reply") x.r.filter((r) => r.ok).forEach((r) => { put(r.line); put(r.back); });
+      if (x.type === "table") x.orders.forEach((o) => put(o.line));
+    });
+
+    const uid = (c) => c.id + (c.v == null ? "" : "#" + c.v);
+    function clozes(w) {
+      const e = W.get(w); if (!e || parts(w).length > 2) return [];
+      const seen = new Set(), out = [];
+      LINES.concat((e.ex || []).filter(Array.isArray)).forEach((l) => {
+        if (seen.has(l[0]) || !hasAudio(l[0]) || skipEx.has(w + "|" + l[0]) || l[0].length < 6) return;
+        const at = spans(l[0], w); if (!at) return;
+        seen.add(l[0]); out.push({ type: "cloze", id: "cloze:" + w + ":" + l[0], words: [w], target: w, line: l, at });
+      });
+      return out;
+    }
+    function foils(card) { // 聞こえる語の、ほかの選択肢2つ
+      const e = W.get(card.target), n = parts(e.w).length;
+      const ok = (x) => x.w !== e.w && !near(x.w, e.w) && !parts(x.w).some((p) => card.line[0].includes(p));
+      const same = shuffle(WORDS.filter((x) => ok(x) && x.kind === e.kind && parts(x.w).length === n && Math.abs(x.w.length - e.w.length) <= 1)).sort((a, b) => (a.w.length === e.w.length ? 0 : 1) - (b.w.length === e.w.length ? 0 : 1));
+      const rest = shuffle(WORDS.filter((x) => ok(x) && parts(x.w).length === n && !same.includes(x)));
+      return same.concat(rest).slice(0, 2).map((x) => x.w);
+    }
+    // 聞いた文の意味の、ほかの選択肢2つ。同じ練習・同じ場面の文は、言い換えのことがあるので使わない
+    function meanings(card) {
+      const me = card.line, n = me[2].length;
+      const c = shuffle(LINES.concat(WORDS.flatMap((w) => (w.ex || []).filter(Array.isArray)))).filter((l) => l[2] !== me[2] && l[3] !== me[3] && !card.at.some(([a, b]) => l[0].includes(me[0].slice(a, b))));
+      const out = [], far = (l) => Math.round(Math.abs(l[2].length - n) / 5);
+      c.sort((a, b) => far(a) - far(b)).some((l) => { if (!out.some((o) => o[3] === l[3])) out.push(l); return out.length === 2; });
+      return out.map((l) => l[2]);
+    }
+    // ある語を確かめられる、すべての出し方
+    function forms(w) {
+      const out = [];
+      P.forEach((x) => {
+        const k = x.words.indexOf(w); if (k < 0) return;
+        if (x.type === "next") out.push({ type: "next", id: x.id, v: k, words: [w], target: w });
+        else if (x.type === "stance") [0, 1].forEach((v) => out.push({ type: "stance", id: x.id, v, words: [w], target: w }));
+        else if (x.type === "grow" || x.type === "trim") out.push({ type: x.type, id: x.id, words: x.words, target: w });
+      });
+      return out.concat(clozes(w).flatMap((c) => GENERIC.map((t) => Object.assign({}, c, { type: t, id: t + c.id.slice(5) }))));
+    }
+
+    // hist = { i: { 問題: 最後に出た時刻 }, w: { 語: 最後の種類 } }（保存は呼ぶ側）
+    function pickForm(w, hist, o) {
+      o = o || {};
+      const allow = o.easy ? REVIEW_EASY : REVIEW, used = o.used || new Set();
+      let c = forms(w).filter((x) => allow.includes(x.type) && !used.has(x.id) && !(x.line && used.has(x.line[0])));
+      const other = c.filter((x) => x.type !== hist.w[w]);
+      if (other.length) c = other;
+      // まだ見ていない問題 → いちばん前に見た問題 の順
+      c = shuffle(c).sort((a, b) => (hist.i[uid(a)] || 0) - (hist.i[uid(b)] || 0));
+      // 見ていない問題どうしなら、出番の少ない種類を先に
+      const t0 = c.length ? (hist.i[uid(c[0])] || 0) : 0, top = c.filter((x) => (hist.i[uid(x)] || 0) === t0);
+      const kinds = [...new Set(top.map((x) => x.type))];
+      const kind = kinds[Math.floor(rng() * kinds.length)];
+      return top.find((x) => x.type === kind) || null;
+    }
+    function meetCard(w) { const x = P.find((y) => y.type === "guess" && y.w === w); return x ? { type: "guess", id: x.id, words: [w], target: w } : null; }
+
+    /* 1回分を組み立てる
+     *  o.review: [{ w, why, n }]  o.fresh: [語]  o.hist  o.size: ひと話を除いた枚数  o.story: 選んだひと話の id
+     *  返り値: [{ type, id, v?, target?, words, why? } | { type:"choice", options:[card, card] } …, ひと話]  */
+    function compose(o) {
+      const hist = o.hist || { i: {}, w: {} }, size = o.size || 8, used = new Set();
+      const take = (c) => { if (c) { used.add(c.id); if (c.line) used.add(c.line[0]); } return c; };
+      const rev = (o.review || []).map((r) => { const c = take(pickForm(r.w, hist, { used, easy: (r.n || 0) <= 1 })); return c && Object.assign(c, { why: r.why, review: true }); }).filter(Boolean);
+      const fresh = (o.fresh || []).map((w) => take(meetCard(w) || pickForm(w, hist, { used, easy: true }))).filter(Boolean).map((c) => Object.assign(c, { fresh: true }));
+      const must = [];
+      for (let i = 0; i < Math.max(rev.length, fresh.length); i++) { if (rev[i]) must.push(rev[i]); if (fresh[i]) must.push(fresh[i]); }
+
+      // 残りの枠: 本人が2つから選ぶ（1回に3か所まで。多すぎると選ぶのが負担になる）。まだ出ていない種類を優先
+      const count = {}; must.forEach((c) => { count[c.type] = (count[c.type] || 0) + 1; });
+      const pool = shuffle(P.filter((x) => !["guess", "story"].includes(x.type) && !used.has(x.id)).map((x) => {
+        const n = x.type === "next" ? x.ways.length : x.type === "stance" ? 2 : 0;
+        const vs = n ? shuffle([...Array(n).keys()]).sort((a, b) => (hist.i[x.id + "#" + a] || 0) - (hist.i[x.id + "#" + b] || 0)) : [undefined];
+        const c = { type: x.type, id: x.id, words: x.words };
+        if (n) { c.v = vs[0]; if (x.type === "next") { c.words = [x.words[c.v]]; c.target = c.words[0]; } }
+        return c;
+      })).sort((a, b) => (hist.i[uid(a)] || 0) - (hist.i[uid(b)] || 0));
+      const picks = [];
+      const next = (not) => {
+        const best = pool.filter((c) => c.type !== not).sort((a, b) => (count[a.type] || 0) - (count[b.type] || 0))[0];
+        if (best) { pool.splice(pool.indexOf(best), 1); count[best.type] = (count[best.type] || 0) + 1; }
+        return best;
+      };
+      const free = Math.max(1, size - must.length);
+      for (let i = 0; i < free; i++) { const a = next(null), b = a && i < 3 ? next(a.type) : null; if (a && b) picks.push({ type: "choice", options: [a, b] }); else if (a) picks.push(a); }
+
+      // 選ぶ場所を等間隔に入れ、同じ種類が続かないように並べる
+      const seq = must.slice(), gap = (must.length + 1) / picks.length;
+      picks.forEach((c, i) => seq.splice(Math.min(seq.length, Math.round(gap * (i + 1)) + i), 0, c));
+      const clash = (a, b) => a && b && a.type === b.type && a.type !== "choice";
+      const bad = (l) => l.reduce((n, c, k) => n + (clash(l[k - 1], c) ? 1 : 0), 0);
+      for (let pass = 0; pass < seq.length && bad(seq); pass++) {
+        let best = seq;
+        for (let i = 0; i < seq.length; i++) for (let j = i + 1; j < seq.length; j++) { const t = seq.slice(); [t[i], t[j]] = [t[j], t[i]]; if (bad(t) < bad(best)) best = t; }
+        if (best === seq) break;
+        seq.splice(0, seq.length, ...best);
+      }
+      const today = new Set(seq.flatMap((c) => c.words || []));
+      const st = o.story ? BY.get(o.story) : stories(hist, today)[0];
+      if (st) seq.push({ type: "story", id: st.id, words: st.words });
+      return seq;
+    }
+    // ひと話の候補: 聞いていないもの → 今日の語が多く出るもの → 前に聞いたのが古いもの
+    function stories(hist, today) {
+      const hit = (s) => s.words.filter((w) => today && today.has(w)).length;
+      return shuffle(P.filter((x) => x.type === "story")).sort((a, b) => (hist.i[a.id] || 0) - (hist.i[b.id] || 0) || hit(b) - hit(a));
+    }
+    // 出したことを記録する。会った語は、次に別の種類で出る
+    function seen(hist, card, t) {
+      hist.i[uid(card)] = t || Date.now();
+      if (card.target) hist.w[card.target] = card.type;
+      return hist;
+    }
+    return { TYPES, item: (id) => BY.get(id), word: (w) => W.get(w), forms, clozes, foils, meanings, pickForm, meetCard, compose, stories, seen, uid };
+  }
+
+  /* 声調の形: 録音のある2文字の語から、聞き分けの問題を作る（取り違えやすい組: 2声と3声、1声と4声、1声と2声） */
+  const MARK = { "\u0304": 1, "\u0301": 2, "\u030c": 3, "\u0300": 4 };
+  const tonesOf = (py) => [...String(py).normalize("NFD")].filter((c) => MARK[c]).map((c) => MARK[c]);
+  const SWAP = { 1: [4, 2], 2: [3, 1], 3: [2], 4: [1] };
+  function toneItems(words, hasAudio) {
+    return words.filter((w) => /^[\u4e00-\u9fff]{2}$/.test(w.w) && !/[不一]/.test(w.w) && hasAudio(w.w)).map((w) => {
+      const t = tonesOf(w.py); if (t.length !== 2 || t.join("") === "33") return null; // 軽声と、3声が続いて変わる語は使わない
+      const opts = [];
+      [0, 1].forEach((k) => SWAP[t[k]].forEach((x) => { const f = t.slice(); f[k] = x; if (f.join("") !== "33" && !(f[1] === 3 && f[0] === 3)) opts.push(f); }));
+      return { type: "tone", id: "o:" + w.w, w: w.w, py: w.py, ja: w.ja, tones: t, foils: opts, words: [w.w] };
+    }).filter((x) => x && x.foils.length);
+  }
+
+  const api = { TYPES, create, spans, parts, near, tonesOf, toneItems };
+  if (typeof module !== "undefined" && module.exports) module.exports = api; else root.XMPractice = api;
+})(typeof window !== "undefined" ? window : globalThis);
