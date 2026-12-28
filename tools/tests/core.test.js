@@ -19,7 +19,7 @@ assert.ok(!C.plan(R, items, { now: t0 + H }).review.find((x) => x.key === k), "c
 // 1日後に正解→4日後、さらに正解→12日後（覚えた）
 R.grade(k, 2, "say", t0 + D); assert.equal(R.get(k).b, 2);
 R.grade(k, 2, "say", t0 + 5 * D); assert.equal(R.get(k).b, 3);
-const gap = R.get(k).due - (t0 + 5 * D); assert.ok(gap > 10.5 * D && gap < 13.5 * D, "12 days ±10%");
+const gap = R.get(k).due - (t0 + 5 * D); assert.ok(gap > 9.5 * D && gap < 13.5 * D, "12 days ±10%"); assert.equal(new Date(R.get(k).due).getHours(), 4);
 // 間違えたら1段だけ戻り、翌日の午前4時以降に出る
 R.grade(k, 0, "say", t0 + 17 * D); assert.equal(R.get(k).b, 2); assert.equal(R.get(k).lapse, 1);
 assert.equal(new Date(R.get(k).due).getHours(), 4);
@@ -29,7 +29,7 @@ const late = new Date(2027, 0, 5, 1, 0).getTime();
 assert.equal(C.dayOf(late), C.dayOf(t0));
 // 会話で使えた → 1回分の正解、段階は「使えた」
 R.used(k, t0 + 18 * D); assert.equal(R.get(k).st, 3); assert.equal(R.get(k).b, 3);
-R.grade(k, 2, "say", t0 + 30 * D); R.grade(k, 2, "say", t0 + 70 * D); assert.equal(R.get(k).b, 5); assert.equal(R.get(k).due, Infinity);
+R.grade(k, 2, "say", t0 + 30 * D); R.grade(k, 2, "say", t0 + 70 * D); assert.equal(R.get(k).b, 5); assert.equal(R.get(k).due, C.NEVER);
 // 知っている語は列に入らない
 R.known(items[1].key, t0); assert.ok(!C.plan(R, items, { now: t0 + D }).fresh.includes(items[1].key));
 // 復習が多い日は新しい語句を減らし、復習は飛ばさない
@@ -43,6 +43,16 @@ console.log("very heavy day:", p.review.length, "reviews,", p.fresh.length, "new
 assert.equal(p.fresh.length, 0); assert.ok(p.minutes <= 15);
 // もう出さなくていい
 R.setOff(items[10].key, true); assert.ok(!C.plan(R, items, { now: t0 + 2 * D }).review.find((x) => x.key === items[10].key));
+// 保存して読み直しても「もう出さない」「知っている」語は戻らない
+const R2 = C.Records(st);
+const p2 = C.plan(R2, items, { now: t0 + 400 * D });
+assert.ok(!p2.review.find((x) => x.key === k || x.key === items[1].key), "done/known stay out after reload");
+// 「明日」の語は、翌日の同じ時刻には必ず出る（500語）
+const mem3 = {}; const st3 = { get: (q, d) => q in mem3 ? JSON.parse(mem3[q]) : d, set: (q, v) => mem3[q] = JSON.stringify(v) };
+const R3 = C.Records(st3); const its = items.slice(0, 500);
+its.forEach((it) => { R3.meet(it.key, t0); R3.grade(it.key, 2, "hear", t0); });
+assert.ok(its.every((it) => R3.get(it.key).due <= t0 + D), "all tomorrow words due next evening");
+assert.equal(C.plan(R3, its, { now: t0 + D, minutes: 999 }).review.length, 500);
 console.log(C.tally(R, items));
 console.log(C.why(R.get("w:还是"), t0), "/", C.nextLabel(t0 + D, t0), C.nextLabel(t0 + 3 * D, t0), C.nextLabel(t0 + 20 * D, t0));
 const txt = C.prepText({ scene: { title: "初めての会食", setting: "取引先と" }, words: W.slice(0, 4) });

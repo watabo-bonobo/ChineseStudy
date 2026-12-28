@@ -29,7 +29,10 @@
   const now = () => Date.now();
   // 日付の区切りは端末の時刻で午前4時（夜遅くの練習を前の日に数える）
   const dayOf = (t) => { const d = new Date(t - 4 * HOUR); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); };
-  const nextDay = (t) => { const d = new Date(t - 4 * HOUR); d.setHours(28, 0, 0, 0); return d.getTime(); };
+  // n 日後の区切り（午前4時）。毎晩同じ時刻に開けば、「明日」の語は翌日に必ず出る
+  const dayStart = (t, n) => { const d = new Date(t - 4 * HOUR); d.setDate(d.getDate() + (n || 0)); d.setHours(4, 0, 0, 0); return d.getTime(); };
+  const nextDay = (t) => dayStart(t, 1);
+  const NEVER = 8.64e15; // 「もう出さない」。Infinity は保存すると null になるので使わない
 
   /* ---------------- 記録 ---------------- */
   // rec[key] = { st, b, due, n, g, t, first, lapse, off, used }
@@ -62,7 +65,7 @@
         if (!sameDay) {
           r.b = Math.min((r.b || 0) + 1, PARAMS.doneBox);
           r.ok = t;
-          r.due = r.b >= PARAMS.doneBox ? Infinity : t + jitter(PARAMS.gaps[r.b], k);
+          r.due = r.b >= PARAMS.doneBox ? NEVER : dayStart(t, jitterDays(PARAMS.gaps[r.b] / DAY, k));
         }
       } else {
         if (g === 0 && (r.b || 0) >= PARAMS.learnedBox) r.lapse = (r.lapse || 0) + 1;
@@ -83,7 +86,7 @@
     function known(k, t) {
       t = t || now();
       const r = rec[k] || meet(k, t);
-      r.b = PARAMS.doneBox; r.st = Math.max(r.st || 0, 2); r.due = Infinity; r.known = 1;
+      r.b = PARAMS.doneBox; r.st = Math.max(r.st || 0, 2); r.due = NEVER; r.known = 1;
       save(); return r;
     }
     function setOff(k, off) {
@@ -109,11 +112,11 @@
     return out;
   }
 
-  // 同じ日に復習がかたまらないよう、間隔を語句ごとに少しずらす（±10%、毎回同じずれ）
-  function jitter(ms, k) {
-    if (ms < DAY) return ms;
+  // 同じ日に復習がかたまらないよう、4日以上の間隔だけ語句ごとに日をずらす（±10%、毎回同じずれ）
+  function jitterDays(days, k) {
+    if (days < 4) return Math.round(days);
     let h = 0; for (const c of String(k)) h = (h * 31 + c.charCodeAt(0)) | 0;
-    return Math.round(ms * (0.9 + ((h >>> 0) % 21) / 100));
+    return Math.max(1, Math.round(days * (0.9 + ((h >>> 0) % 21) / 100)));
   }
 
   /* ---------------- なぜ今出たか ---------------- */
@@ -160,7 +163,7 @@
     const seen = new Set(Object.keys(rec));
     const due = items.filter((it) => {
       const r = rec[it.key];
-      return r && !r.off && r.n > 0 && r.due <= t && !(r.ok && dayOf(r.ok) === today && r.g === 2);
+      return r && !r.off && !r.known && (r.b || 0) < opt.doneBox && r.n > 0 && r.due != null && r.due <= t && !(r.ok && dayOf(r.ok) === today && r.g === 2);
     }).sort((a, b) => ((rec[a.key].g === 0) ? -1 : 0) - ((rec[b.key].g === 0) ? -1 : 0) || rec[a.key].due - rec[b.key].due);
     const budget = opt.minutes * 60;
     const maxReview = Math.floor(budget / opt.secPerReview);
@@ -226,5 +229,5 @@
     return out;
   }
 
-  root.XMCore = { dayOf, nextDay, PARAMS, STAGE, STAGE_SHORT, SKILL, DAY, HOUR, MIN, Records, migrateOld, why, nextLabel, plan, tally, prepText, parseUsed, jitter };
+  root.XMCore = { dayOf, dayStart, nextDay, NEVER, PARAMS, STAGE, STAGE_SHORT, SKILL, DAY, HOUR, MIN, Records, migrateOld, why, nextLabel, plan, tally, prepText, parseUsed, jitterDays };
 })(typeof window !== "undefined" ? window : globalThis);
