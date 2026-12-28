@@ -784,7 +784,7 @@
         if (kind === "w") { const w = WORD_BY.get(val); return w ? { key, kind, w } : null; }
         const L = LINE_INDEX.get(val); return L ? { key, kind, line: L.line, scene: L.scene, k: kOf(val) } : null;
       }).filter(Boolean);
-      this.i = 0; this.phase = "q"; this.done = []; this.choices = null;
+      this.i = 0; this.phase = "q"; this.done = []; this.choices = null; this.ans = null;
       prefetch(this.items.map((it) => it.kind === "w" ? wordAudioKey(it.w.w) : it.line[0]));
       this.render();
     },
@@ -875,7 +875,7 @@
       if (hasAudio(wordAudioKey(w.w)) || hasAudio((w.ex && w.ex[0] && w.ex[0][0]) || "")) types.push("ear");
       types.push("say");
       this.type = types[this.i % types.length];
-      this.ans = null; this.shown = false;
+      this.ans = null; this.shown = false; this.ex = null;
       const sameKind = shuffle(WORDS.filter((x) => x.w !== w.w && x.kind === w.kind && wordParts(x.w).length === 1));
       const anyKind = shuffle(WORDS.filter((x) => x.w !== w.w));
       const others = sameKind.concat(anyKind).filter((x, n, a) => a.indexOf(x) === n);
