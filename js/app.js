@@ -214,7 +214,8 @@
   const ORDER = LEX.slice().sort((a, b) => (a.ord || 1e9) - (b.ord || 1e9)).filter(playable);
   // 「们」「子」のような語の一部は、単独では練習に出さない（ことばの一覧には出る）
   const AFFIX = (it) => /接尾辞|接頭辞/.test(it.pos || "");
-  const ITEMS = ORDER.filter((it) => !AFFIX(it)).map((it) => ({ key: key(it), it }));
+  // 新しい語は音で会うので、見出し語の録音がある語だけを予定に入れる（録音が増えると、順に入ってくる）
+  const ITEMS = ORDER.filter((it) => !AFFIX(it) && wordAudio(it)).map((it) => ({ key: key(it), it }));
   const STAGES = ["話を受けて、次へつなぐ", "条件・選ぶ・同時に", "逆のこと・付け足し・程度", "条件の強さ・目的・話の展開", "HSK4級の複文と意外さ", "聞いてわかればよい接続詞"];
   // 練習の出し方（しかけ担当）。語は表記 w で受け渡す
   const E = X.create({ practice: window.PRACTICE || [], words: LEX.filter((x) => !String(x.id).includes("#") && !AFFIX(x)), hasAudio });
@@ -537,14 +538,14 @@
     const done = sessDone(), mid = sessMid(), first = !Object.keys(R.all()).length && !store.get("checked", 0);
     const fresh = S.fresh.map((id) => BY.get(id)).filter(Boolean);
     const g = fresh.filter(isConj).concat(fresh).map(gloss).filter((x, i, a) => x && a.indexOf(x) === i);
-    const title = done ? "今日はここまで。" : g.length >= 2 ? `「${esc(g[0])}」と<br>「${esc(g[1])}」の日` : g.length ? `「${esc(g[0])}」の日` : "思い出す日";
+    const title = first ? "はじめまして。<br>まず、知っている<br>語から。" : done ? "今日はここまで。" : g.length >= 2 ? `「${esc(g[0])}」と<br>「${esc(g[1])}」の日` : g.length ? `「${esc(g[0])}」の日` : "思い出す日";
     return `<section class="field hero">${bar()}<h1>${title}</h1>${HERO()}</section>
     <section class="sheet1">
-      ${first ? `<div class="alt" style="margin:0 0 18px"><a href="#check"><span><b>はじめに、知っている語を外す</b><small>音を聞いて意味を選ぶだけ。わかった語は練習に出しません（5分ほど）</small></span>${I.next}</a></div>` : ""}
-      ${fresh.length && !done ? `<h2 class="h2">新しい${fresh.length}語<span class="sub" style="font-weight:400">　まず音から</span></h2>
+      ${first ? `<h2 class="h2">はじめに、知っている語を外します</h2><p class="sub" style="margin-bottom:14px">1・2級の語を音で聞いて、意味を選ぶだけです。わかった語は毎日の練習に出さず、35日後に一度だけ確かめます。5分ほど。</p><a class="key" href="#check">知っている語を外す</a><div class="alt"><a href="#practice"><span><b>外さずに、今日の練習をはじめる</b><small>新しい語に、すでに知っている語が混ざります</small></span>${I.next}</a></div>` : ""}
+      ${fresh.length && !done && !first ? `<h2 class="h2">新しい${fresh.length}語<span class="sub" style="font-weight:400">　まず音から</span></h2>
       <div class="new4">${fresh.map((it) => `<button data-say="${esc(wordAudio(it) || exs(it)[0][0])}" class="say">${I.play}${esc(gloss(it))}</button>`).join("")}</div>` : ""}
-      ${done ? `<p class="sub" style="margin-bottom:18px">今日の分は終わりました。次の復習は、間をあけて出てきます。</p>` : `<ol class="plan" aria-label="今日の${S.list.length}問"><li style="flex:1"><div>${S.list.map((_, k) => `<i class="${k < S.i ? "done" : ""}"></i>`).join("")}</div>${S.list.length}問・15分ほど</li></ol>`}
-      ${done ? `<button class="key" data-act="more">新しいことばを、もう3つ</button>` : S.list.length ? `<a class="key" href="#practice">${mid ? `続きから（あと${S.list.length - S.i}問）` : `今日の${S.list.length}問をはじめる`}</a>` : `<p class="sub">いま出せる練習がありません。</p>`}
+      ${first ? "" : done ? `<p class="sub" style="margin-bottom:18px">今日の分は終わりました。次の復習は、間をあけて出てきます。</p>` : `<ol class="plan" aria-label="今日の${S.list.length}問"><li style="flex:1"><div>${S.list.map((_, k) => `<i class="${k < S.i ? "done" : ""}"></i>`).join("")}</div>${S.list.length}問・15分ほど</li></ol>`}
+      ${first ? "" : done ? `<button class="key" data-act="more">新しいことばを、もう3つ</button>` : S.list.length ? `<a class="key" href="#practice">${mid ? `続きから（あと${S.list.length - S.i}問）` : `今日の${S.list.length}問をはじめる`}</a>` : `<p class="sub">いま出せる練習がありません。</p>`}
       <div class="alt">
         <a href="#talk"><span><b>${done ? "今日のことばで話す" : "先に話したい"}</b><small>今日のことばを使って、Claudeと短く話す</small></span>${I.next}</a>
       </div>
@@ -726,6 +727,7 @@
       <div class="set"><span>ピンインを出す</span><button class="sw" role="switch" aria-checked="${settings.py}" aria-label="ピンインを出す" data-act="py"></button></div>
       <div class="set"><span>声の速さ</span><div class="seg" style="margin:0;padding:2px">${[[0.8, "ゆっくり"], [1, "ふつう"]].map(([v, t]) => `<button data-act="rate" data-v="${v}" aria-pressed="${v === settings.rate}">${t}</button>`).join("")}</div></div>
       ${IN_CLAUDE ? "" : `<h3 class="h2" style="margin-top:18px">電波がなくても使う</h3><p class="sub">全部の音声を、この端末に保存します。</p><button class="key line" data-act="offline" style="margin-top:8px">全部の音声を保存する</button><p class="sub" id="offline-box" role="status"></p>`}
+      <h3 class="h2" style="margin-top:18px">知っている語を外す</h3><p class="sub">1・2級の語を音で聞いて、わかった語を毎日の練習から外します。</p><a class="key line" href="#check" style="margin-top:8px">確かめる</a>
       <h3 class="h2" style="margin-top:18px">記録を移す</h3><p class="sub">記録はこのブラウザの中だけにあります。別の端末やClaude版へは、文字にして移せます。</p>
       <div class="two" style="margin-top:8px"><button class="key line" data-act="export">書き出す</button><button class="key line" data-act="importopen">読み込む</button></div><div id="xfer-box"></div>
       <h3 class="h2" style="margin-top:18px">はじめからやり直す</h3><div id="reset-box"><button class="text" data-act="reset">記録を全部消す</button></div>
